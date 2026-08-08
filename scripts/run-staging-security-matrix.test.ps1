@@ -74,6 +74,8 @@ Assert-Condition ($preview.ExitCode -eq 0) "staging preview must pass"
 Assert-Condition ($preview.Json -match '"mutating":false') "preview must be explicitly non-mutating"
 Assert-Condition ($preview.Json -match "db query.*--linked") "preview must use the linked query transport"
 Assert-Condition ($preview.Json -match "pg_temp") "preview must identify session-local test helpers"
+Assert-Condition ($preview.Json -match "0007_advisor_security_hardening_test.sql") "preview must include the Advisor hardening regression test"
+Assert-Condition ($preview.Json -match "0008_advisor_private_rpc_boundaries_test.sql") "preview must include the private RPC boundary regression test"
 Assert-Condition ($preview.Json -notmatch "db reset|seed|import|notion") "preview must not include reset, seed, import, or Notion operations"
 Assert-Condition ($preview.Json -notmatch "TEST_ACCESS_TOKEN|TEST_ANON_KEY|abababab") "preview must not leak secret sentinel values"
 

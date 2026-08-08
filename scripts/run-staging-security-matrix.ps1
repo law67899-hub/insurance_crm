@@ -8,17 +8,22 @@ $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $preflightPath = Join-Path $projectRoot "scripts\check-staging-supabase.ps1"
 $evidencePath = Join-Path $projectRoot "docs\STAGING_SECURITY_EVIDENCE_20260804.md"
+$script:RemoteExecutionStarted = $false
 $testCases = @(
     [pscustomobject]@{ File = "0003_security_hardening_test.sql"; Marker = "SECURITY TEST MATRIX PASSED" },
     [pscustomobject]@{ File = "0004_organization_source_completeness_test.sql"; Marker = "ORGANIZATION SOURCE COMPLETENESS MATRIX PASSED" },
     [pscustomobject]@{ File = "0005_client_360_security_test.sql"; Marker = "CLIENT 360 SECURITY MATRIX PASSED" },
-    [pscustomobject]@{ File = "0006_client_360_secure_write_rpc_test.sql"; Marker = "CLIENT 360 SECURE WRITE RPC MATRIX PASSED" }
+    [pscustomobject]@{ File = "0006_client_360_secure_write_rpc_test.sql"; Marker = "CLIENT 360 SECURE WRITE RPC MATRIX PASSED" },
+    [pscustomobject]@{ File = "0007_advisor_security_hardening_test.sql"; Marker = "ADVISOR SECURITY HARDENING MATRIX PASSED" },
+    [pscustomobject]@{ File = "0008_advisor_private_rpc_boundaries_test.sql"; Marker = "ADVISOR PRIVATE RPC BOUNDARIES MATRIX PASSED" }
 )
 
 function Stop-StagingSecurity {
     param([string]$Message)
 
-    Write-StagingEvidence -Status "FAILED" -Details @($Message)
+    if ($script:RemoteExecutionStarted) {
+        Write-StagingEvidence -Status "FAILED" -Details @($Message)
+    }
     Write-Error "STAGING SECURITY MATRIX FAILED: $Message"
     exit 1
 }
@@ -173,6 +178,7 @@ if ($Preview) {
     exit 0
 }
 
+$script:RemoteExecutionStarted = $true
 Push-Location $projectRoot
 try {
     $migrationResult = Invoke-SupabaseCli -Arguments @(

@@ -76,11 +76,6 @@ function Invoke-SupabaseHttp {
             }
         } catch { }
         if ($status) {
-            if ($status -eq 422 -and $Uri -match "/auth/v1/signup$") {
-                throw [InvalidOperationException]::new(
-                    "Supabase anonymous signup returned HTTP 422. Enable Authentication > Settings > Anonymous Sign-Ins in the staging project (the script does not change that setting)."
-                )
-            }
             if ([string]::IsNullOrWhiteSpace($reason)) { $reason = "no safe response reason returned" }
             $reason = $reason -replace "(?i)crm-staging-smoke-[^\s]+@example\.com", "[synthetic-email]"
             $reason = $reason -replace "(?i)eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[jwt-redacted]"
@@ -264,7 +259,7 @@ if ($Preview) {
         mutating = $true
         syntheticOnly = $true
         operations = @(
-            "Create an anonymous Supabase Auth test user",
+            "Use a pre-authenticated synthetic Supabase Auth JWT (no anonymous signup)",
             "Create an owner synthetic workspace",
             "Create one staging smoke client",
             "Read client and client 360 through the formal Supabase adapter",
@@ -281,34 +276,20 @@ Push-Location $projectRoot
 try {
     $anonKey = $env:SUPABASE_ANON_KEY.Trim()
     $supabaseUrl = $env:SUPABASE_URL.Trim().TrimEnd("/")
-    $runId = [Guid]::NewGuid().ToString("N").Substring(0, 12)
-    # The new sb_publishable key belongs in apikey only. It is not a JWT and
-    # must not be sent as Authorization: Bearer during anonymous signup.
-    $authHeaders = @{
-        apikey = $anonKey
-    }
-
-    Write-Output "Creating anonymous synthetic staging auth identity..."
-    $anonymous = Invoke-SupabaseHttp -Method "POST" `
-        -Uri "$supabaseUrl/auth/v1/signup" `
-        -Headers $authHeaders `
-        -Body @{ data = @{ source = "crm_staging_smoke" } }
-
-    $userId = [string]$anonymous.user.id
-    if ([string]::IsNullOrWhiteSpace($userId)) { $userId = [string]$anonymous.id }
-    if ($userId -notmatch "^[0-9a-fA-F-]{36}$") {
-        Stop-StagingSmoke "Supabase Auth did not return an anonymous user id."
-    }
-
-    $jwt = [string]$anonymous.access_token
+    $jwt = $env:SUPABASE_AUTH_JWT.Trim()
     if ([string]::IsNullOrWhiteSpace($jwt)) {
-        Stop-StagingSmoke "Supabase Auth did not return a JWT for the anonymous identity."
+        Stop-StagingSmoke "SUPABASE_AUTH_JWT is required for the authenticated staging smoke; anonymous sign-ins are disabled."
     }
-
+    if (($jwt -split '\.').Count -ne 3) {
+        Stop-StagingSmoke "SUPABASE_AUTH_JWT must be a signed JWT; its value is never printed."
+    }
+    $runId = [Guid]::NewGuid().ToString("N").Substring(0, 12)
     $userHeaders = @{
         apikey = $anonKey
         Authorization = "Bearer $jwt"
     }
+
+    Write-Output "Using pre-authenticated synthetic staging Auth identity..."
     $workspaceResponse = Invoke-SupabaseHttp -Method "POST" `
         -Uri "$supabaseUrl/rest/v1/rpc/create_owned_workspace" `
         -Headers $userHeaders `
@@ -361,14 +342,14 @@ try {
         "- Environment: staging",
         "- Project reference: $script:ProjectRef",
         "- Generated at (UTC): $timestamp",
-        "- Data mode: anonymous synthetic Auth user, workspace, and client only",
-        "- No email address, password, or other PII is used",
+        "- Data mode: pre-authenticated staging test JWT, synthetic workspace, and synthetic client only",
+        "- No anonymous signup, email address, password, or other PII is used",
         "- Notion: read-only; no Notion operation is invoked",
         "- Real customer data: not used",
         "",
         "## Checks",
         "",
-        "- Anonymous Supabase Auth JWT obtained without exposing it in output",
+        "- Pre-authenticated Supabase Auth JWT used without exposing it in output",
         "- Formal Supabase adapter listClients/getClient/getClient360: PASS",
         "- Website root HTTP 200: PASS",
         "- Public system.health and auth.me routes: PASS",

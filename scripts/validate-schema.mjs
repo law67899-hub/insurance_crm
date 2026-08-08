@@ -42,6 +42,22 @@ const secureWriteTest = await readFile(
   "supabase/tests/0006_client_360_secure_write_rpc_test.sql",
   "utf8"
 );
+const advisorHardening = await readFile(
+  "supabase/migrations/20260808093712_advisor_security_hardening.sql",
+  "utf8"
+);
+const advisorHardeningTest = await readFile(
+  "supabase/tests/0007_advisor_security_hardening_test.sql",
+  "utf8"
+);
+const advisorPrivateBoundaries = await readFile(
+  "supabase/migrations/20260808094628_advisor_private_rpc_boundaries.sql",
+  "utf8"
+);
+const advisorPrivateBoundariesTest = await readFile(
+  "supabase/tests/0008_advisor_private_rpc_boundaries_test.sql",
+  "utf8"
+);
 const demo = await readFile("supabase/demo-seed.sql", "utf8");
 
 const failures = [];
@@ -56,6 +72,8 @@ const expectedMigrationOrder = [
   "202608020002_validate_organization_source_constraints.sql",
   "202608020003_client_360_profile_assets_interactions.sql",
   "202608030001_client_360_secure_write_rpcs.sql",
+  "20260808093712_advisor_security_hardening.sql",
+  "20260808094628_advisor_private_rpc_boundaries.sql",
 ];
 
 if (
@@ -193,6 +211,56 @@ for (const requiredPattern of [
 ]) {
   if (!requiredPattern.test(secureWriteTest)) {
     failures.push(`secure client 360 write test missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /alter extension citext set schema extensions/,
+  /revoke all on function public\.rls_auto_enable\(\) from public, anon, authenticated/,
+  /anonymous identities cannot create workspaces/,
+  /revoke all on function public\.create_owned_workspace\(text\) from public, anon/,
+]) {
+  if (!requiredPattern.test(advisorHardening)) {
+    failures.push(`Advisor hardening migration missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /anon must not execute the RLS event trigger function/,
+  /authenticated must not execute the RLS event trigger function/,
+  /citext must not remain in the exposed public schema/,
+  /anonymous identity created a workspace/,
+  /ADVISOR SECURITY HARDENING MATRIX PASSED/,
+  /rollback;/i,
+]) {
+  if (!requiredPattern.test(advisorHardeningTest)) {
+    failures.push(`Advisor hardening test missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /create schema if not exists private/,
+  /security invoker/,
+  /private\.has_workspace_role/,
+  /private\.create_owned_workspace/,
+  /revoke all on schema private from public, anon/,
+]) {
+  if (!requiredPattern.test(advisorPrivateBoundaries)) {
+    failures.push(`Advisor private boundary migration missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /public\.is_workspace_member must be SECURITY INVOKER/,
+  /public\.has_workspace_role must be SECURITY INVOKER/,
+  /public\.create_owned_workspace must be SECURITY INVOKER/,
+  /public\.ai_identify_client must be SECURITY INVOKER/,
+  /private security-definer implementations must exist/,
+  /ADVISOR PRIVATE RPC BOUNDARIES MATRIX PASSED/,
+  /rollback;/i,
+]) {
+  if (!requiredPattern.test(advisorPrivateBoundariesTest)) {
+    failures.push(`Advisor private boundary test missing ${requiredPattern}`);
   }
 }
 
