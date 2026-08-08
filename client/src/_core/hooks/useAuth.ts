@@ -9,11 +9,13 @@ type UseAuthOptions = {
 };
 
 export function useAuth(options?: UseAuthOptions) {
-  const { redirectOnUnauthenticated = false, redirectPath = getLoginUrl() } =
-    options ?? {};
+  const isDemoMode = import.meta.env.VITE_CRM_DEMO_MODE === "true";
+  const { redirectOnUnauthenticated = false, redirectPath } = options ?? {};
+  const resolvedRedirectPath = redirectPath ?? (isDemoMode ? "/" : undefined);
   const utils = trpc.useUtils();
 
   const meQuery = trpc.auth.me.useQuery(undefined, {
+    enabled: !isDemoMode,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -42,17 +44,26 @@ export function useAuth(options?: UseAuthOptions) {
   }, [logoutMutation, utils]);
 
   const state = useMemo(() => {
+    const demoUser = {
+      id: 1,
+      openId: "demo-local-user",
+      name: "示範業務員",
+      email: "demo@local.test",
+      loginMethod: "demo",
+      role: "admin" as const,
+    };
     localStorage.setItem(
       "manus-runtime-user-info",
-      JSON.stringify(meQuery.data)
+      JSON.stringify(isDemoMode ? demoUser : meQuery.data)
     );
     return {
-      user: meQuery.data ?? null,
-      loading: meQuery.isLoading || logoutMutation.isPending,
-      error: meQuery.error ?? logoutMutation.error ?? null,
-      isAuthenticated: Boolean(meQuery.data),
+      user: isDemoMode ? demoUser : meQuery.data ?? null,
+      loading: isDemoMode ? false : meQuery.isLoading || logoutMutation.isPending,
+      error: isDemoMode ? null : meQuery.error ?? logoutMutation.error ?? null,
+      isAuthenticated: isDemoMode || Boolean(meQuery.data),
     };
   }, [
+    isDemoMode,
     meQuery.data,
     meQuery.error,
     meQuery.isLoading,
@@ -65,12 +76,13 @@ export function useAuth(options?: UseAuthOptions) {
     if (meQuery.isLoading || logoutMutation.isPending) return;
     if (state.user) return;
     if (typeof window === "undefined") return;
-    if (window.location.pathname === redirectPath) return;
+    const destination = resolvedRedirectPath ?? getLoginUrl();
+    if (window.location.pathname === destination) return;
 
-    window.location.href = redirectPath
+    window.location.href = destination;
   }, [
     redirectOnUnauthenticated,
-    redirectPath,
+    resolvedRedirectPath,
     logoutMutation.isPending,
     meQuery.isLoading,
     state.user,

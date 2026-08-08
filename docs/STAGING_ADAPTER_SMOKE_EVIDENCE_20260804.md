@@ -1,0 +1,20 @@
+﻿# Staging Adapter and Website Smoke Evidence
+
+- Status: PASSED
+- Environment: staging
+- Project reference: bzzvawjszhcqtpfvqzxd
+- Generated at (UTC): 2026-08-03T20:47:58.3645068Z
+- Data mode: anonymous synthetic Auth user, workspace, and client only
+- No email address, password, or other PII is used
+- Notion: read-only; no Notion operation is invoked
+- Real customer data: not used
+
+## Checks
+
+- Anonymous Supabase Auth JWT obtained without exposing it in output
+- Formal Supabase adapter listClients/getClient/getClient360: PASS
+- Website root HTTP 200: PASS
+- Public system.health and auth.me routes: PASS
+- Unauthenticated clients.list rejected with 401/403: PASS
+
+The synthetic staging rows are retained for repeatable staging verification; they contain no real customer data.

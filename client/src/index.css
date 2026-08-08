@@ -120,7 +120,8 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply min-w-0 bg-background text-foreground antialiased;
+    font-family: "Inter", "Noto Sans TC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -160,6 +161,22 @@
   .flex {
     min-height: 0;
     min-width: 0;
+  }
+
+  .crm-page {
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+
+  .crm-card-hover {
+    transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+  }
+
+  .crm-card-hover:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in oklab, var(--primary) 24%, var(--border));
+    box-shadow: 0 14px 30px -24px rgb(15 23 42 / 0.45);
   }
 
   @media (min-width: 640px) {

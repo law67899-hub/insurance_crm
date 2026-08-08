@@ -10,7 +10,10 @@
     "check": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
-    "db:push": "drizzle-kit generate && drizzle-kit migrate"
+    "db:push": "node scripts/blocked-legacy-db-push.mjs",
+    "demo:seed": "node scripts/generate-demo-seed.mjs",
+    "schema:validate": "node scripts/validate-schema.mjs",
+    "security:test:local": "powershell -ExecutionPolicy Bypass -File scripts/Run-LocalSecurityTests.ps1"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",

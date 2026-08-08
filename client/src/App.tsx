@@ -12,11 +12,22 @@ import PoliciesPage from "./pages/PoliciesPage";
 import SchedulesPage from "./pages/SchedulesPage";
 import RemindersPage from "./pages/RemindersPage";
 import ClaimRecordsPage from "./pages/ClaimRecordsPage";
+import HouseholdsPage from "./pages/HouseholdsPage";
+import OrganizationsPage from "./pages/OrganizationsPage";
+import EnterprisePoliciesPage from "./pages/EnterprisePoliciesPage";
+import ImportReviewPage from "./pages/ImportReviewPage";
+import SettingsPage, { type SettingsSection } from "./pages/SettingsPage";
 
 function Router() {
   return (
     <Switch>
-      <Route path={"/"} component={Home} />
+      <Route path={"/"}>
+        {() => (
+          <DashboardLayout>
+            <Home />
+          </DashboardLayout>
+        )}
+      </Route>
       <Route path={"/clients"}>
         {() => (
           <DashboardLayout>
@@ -27,7 +38,7 @@ function Router() {
       <Route path={"/clients/:clientId"}>
         {(params) => (
           <DashboardLayout>
-            <ClientDetailPage clientId={parseInt(params.clientId)} />
+            <ClientDetailPage clientId={params.clientId} />
           </DashboardLayout>
         )}
       </Route>
@@ -35,6 +46,34 @@ function Router() {
         {() => (
           <DashboardLayout>
             <PoliciesPage />
+          </DashboardLayout>
+        )}
+      </Route>
+      <Route path={"/households"}>
+        {() => (
+          <DashboardLayout>
+            <HouseholdsPage />
+          </DashboardLayout>
+        )}
+      </Route>
+      <Route path={"/organizations"}>
+        {() => (
+          <DashboardLayout>
+            <OrganizationsPage />
+          </DashboardLayout>
+        )}
+      </Route>
+      <Route path={"/enterprise-policies"}>
+        {() => (
+          <DashboardLayout>
+            <EnterprisePoliciesPage />
+          </DashboardLayout>
+        )}
+      </Route>
+      <Route path={"/imports"}>
+        {() => (
+          <DashboardLayout>
+            <ImportReviewPage />
           </DashboardLayout>
         )}
       </Route>
@@ -56,6 +95,20 @@ function Router() {
         {() => (
           <DashboardLayout>
             <ClaimRecordsPage />
+          </DashboardLayout>
+        )}
+      </Route>
+      <Route path={"/settings"}>
+        {() => (
+          <DashboardLayout>
+            <SettingsPage />
+          </DashboardLayout>
+        )}
+      </Route>
+      <Route path={"/settings/:section"}>
+        {(params) => (
+          <DashboardLayout>
+            <SettingsPage section={params.section as SettingsSection} />
           </DashboardLayout>
         )}
       </Route>

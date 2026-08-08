@@ -5,6 +5,83 @@ import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
 import { TRPCError } from "@trpc/server";
+import { createLegacyDryRunReceipt, readLegacyMappingPreview } from "./_core/legacyMapping";
+
+const clientIdSchema = z.union([z.number().int().positive(), z.string().min(1)]);
+const client360AddressSchema = z.object({
+  id: z.string().optional(),
+  addressType: z.enum(["residential", "company", "billing", "other"]).optional(),
+  postalCode: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+  district: z.string().nullable().optional(),
+  addressLine: z.string().nullable().optional(),
+  isPrimary: z.boolean().optional(),
+});
+const client360AssetSchema = z.object({
+  id: z.string().optional(),
+  assetKind: z.enum(["financial", "real_estate"]).optional(),
+  assetType: z.string().optional(),
+  assetName: z.string().nullable().optional(),
+  institutionName: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  estimatedValue: z.number().nonnegative().optional(),
+  ownershipShare: z.number().positive().max(100).optional(),
+  loanAmount: z.number().nonnegative().nullable().optional(),
+  loanInstitutionName: z.string().nullable().optional(),
+  loanInterestRate: z.number().nonnegative().max(100).nullable().optional(),
+  loanTermMonths: z.number().int().positive().nullable().optional(),
+  monthlyPayment: z.number().nonnegative().nullable().optional(),
+  currency: z.string().length(3).optional(),
+  valuationDate: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+});
+const client360UpdateSchema = z.object({
+  client: z.object({
+    name: z.string().min(1).optional(),
+    gender: z.string().nullable().optional(),
+    birthDate: z.string().nullable().optional(),
+    idNumber: z.string().nullable().optional(),
+    phone: z.string().nullable().optional(),
+    homePhone: z.string().nullable().optional(),
+    companyPhone: z.string().nullable().optional(),
+    companyExtension: z.string().nullable().optional(),
+    fax: z.string().nullable().optional(),
+    email: z.string().email().nullable().optional(),
+    education: z.string().nullable().optional(),
+    occupation: z.string().nullable().optional(),
+    occupationGrade: z.string().nullable().optional(),
+    company: z.string().nullable().optional(),
+    maritalStatus: z.string().nullable().optional(),
+    jobTitle: z.string().nullable().optional(),
+    jobContent: z.string().nullable().optional(),
+    militaryStatus: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+  }).optional(),
+  financialProfile: z.object({
+    annualWorkIncome: z.number().nonnegative().nullable().optional(),
+    annualOtherIncome: z.number().nonnegative().nullable().optional(),
+    financialAssetsTotal: z.number().nonnegative().optional(),
+    stockValue: z.number().nonnegative().nullable().optional(),
+    timeDepositValue: z.number().nonnegative().nullable().optional(),
+    realEstateTotal: z.number().nonnegative().optional(),
+    personalTotalAssets: z.number().nonnegative().optional(),
+    householdAnnualIncome: z.number().nonnegative().nullable().optional(),
+    householdTotalAssets: z.number().nonnegative().nullable().optional(),
+    householdIncomeBand: z.string().nullable().optional(),
+    personalIncomeBand: z.string().nullable().optional(),
+    mortgageAmount: z.number().nonnegative().nullable().optional(),
+    housingStatus: z.string().nullable().optional(),
+    monthlyInvestmentBand: z.string().nullable().optional(),
+    riskProfile: z.string().nullable().optional(),
+    riskProfileExpiresOn: z.string().nullable().optional(),
+    vipTier: z.string().nullable().optional(),
+    relationshipLevel: z.string().nullable().optional(),
+    economicRating: z.number().int().min(0).max(5).nullable().optional(),
+    bankingSummary: z.string().nullable().optional(),
+  }).optional(),
+  addresses: z.array(client360AddressSchema).optional(),
+  assets: z.array(client360AssetSchema).optional(),
+});
 
 export const appRouter = router({
   system: systemRouter,
@@ -26,7 +103,7 @@ export const appRouter = router({
     }),
 
     get: protectedProcedure
-      .input(z.object({ clientId: z.number() }))
+      .input(z.object({ clientId: clientIdSchema }))
       .query(async ({ input }) => {
         const client = await db.getClientById(input.clientId);
         if (!client) {
@@ -63,7 +140,7 @@ export const appRouter = router({
 
     update: protectedProcedure
       .input(z.object({
-        clientId: z.number(),
+        clientId: clientIdSchema,
         name: z.string().optional(),
         phone: z.string().optional(),
         email: z.string().optional(),
@@ -88,9 +165,67 @@ export const appRouter = router({
       }),
 
     delete: protectedProcedure
-      .input(z.object({ clientId: z.number() }))
+      .input(z.object({ clientId: clientIdSchema }))
       .mutation(async ({ input }) => {
         return db.deleteClient(input.clientId);
+      }),
+  }),
+
+  // ============ 客戶互動／拜訪紀錄 ============
+  client360: router({
+    get: protectedProcedure
+      .input(z.object({ clientId: clientIdSchema }))
+      .query(async ({ input }) => {
+        const profile = await db.getClient360ById(input.clientId);
+        if (!profile) throw new TRPCError({ code: "NOT_FOUND", message: "Client 360 profile not found" });
+        return profile;
+      }),
+
+    update: protectedProcedure
+      .input(z.object({ clientId: clientIdSchema, ...client360UpdateSchema.shape }))
+      .mutation(async ({ input }) => {
+        const { clientId, ...profile } = input;
+        return db.updateClient360(clientId, profile);
+      }),
+  }),
+
+  interactions: router({
+    listByClient: protectedProcedure
+      .input(z.object({ clientId: clientIdSchema }))
+      .query(async ({ input }) => {
+        return db.getInteractionsByClientId(input.clientId);
+      }),
+
+    create: protectedProcedure
+      .input(z.object({
+        clientId: clientIdSchema,
+        channel: z.enum(["visit", "phone", "line", "email", "video", "counter", "web", "other"]),
+        occurredAt: z.date(),
+        subject: z.string().min(1),
+        content: z.string().optional(),
+        outcome: z.string().optional(),
+        nextAction: z.string().optional(),
+        nextContactAt: z.date().optional(),
+        visitDetails: z.object({
+          locationKind: z.enum(["advisor_office", "client_home", "client_company", "online", "public_place", "other"]),
+          location: z.string().optional(),
+          attendeeNames: z.string().optional(),
+          purpose: z.string().optional(),
+          keyNeeds: z.string().optional(),
+          recommendation: z.string().optional(),
+          decision: z.string().optional(),
+          consentConfirmed: z.boolean(),
+        }).optional(),
+      }).superRefine((value, ctx) => {
+        if (value.channel !== "visit" && value.visitDetails) {
+          ctx.addIssue({ code: "custom", path: ["visitDetails"], message: "只有拜訪紀錄可以填寫拜訪明細" });
+        }
+        if (value.channel === "visit" && value.visitDetails && !value.visitDetails.consentConfirmed) {
+          ctx.addIssue({ code: "custom", path: ["visitDetails", "consentConfirmed"], message: "請確認已取得紀錄同意" });
+        }
+      }))
+      .mutation(async ({ input }) => {
+        return db.createInteraction(input);
       }),
   }),
 
@@ -186,6 +321,10 @@ export const appRouter = router({
         return db.getFamilyRelationsByClientId(input.clientId);
       }),
 
+    listByUser: protectedProcedure.query(async ({ ctx }) => {
+      return db.getFamilyRelationsByUserId(ctx.user.id);
+    }),
+
     create: protectedProcedure
       .input(z.object({
         primaryClientId: z.number(),
@@ -205,6 +344,80 @@ export const appRouter = router({
   }),
 
   // ============ 排程管理 ============
+  organizations: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      return db.getOrganizationsByUserId(ctx.user.id);
+    }),
+
+    create: protectedProcedure
+      .input(z.object({
+        organizationCode: z.string().min(1),
+        legalName: z.string().min(1),
+        displayName: z.string().min(1),
+        status: z.enum(["active", "prospect", "inactive"]),
+        industry: z.string().optional(),
+        primaryContactClientId: z.number().nullable().optional(),
+        memberCount: z.number().int().nonnegative().default(0),
+        notes: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        return db.createOrganization({
+          ...input,
+          userId: ctx.user.id,
+          primaryContactClientId: input.primaryContactClientId ?? null,
+          primaryContactName: null,
+          industry: input.industry ?? null,
+          notes: input.notes ?? null,
+        });
+      }),
+  }),
+
+  enterprisePolicies: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      return db.getEnterprisePoliciesByUserId(ctx.user.id);
+    }),
+
+    create: protectedProcedure
+      .input(z.object({
+        organizationId: z.number(),
+        policyNumber: z.string().min(1),
+        insurer: z.string().min(1),
+        status: z.enum(["active", "renewal_due", "expired"]),
+        coverage: z.string().min(1),
+        memberCount: z.number().int().nonnegative(),
+        premium: z.string().min(1),
+        renewalDate: z.string().min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        return db.createEnterprisePolicy({ ...input, userId: ctx.user.id });
+      }),
+  }),
+
+  legacyMapping: router({
+    preview: protectedProcedure.query(async () => {
+      try {
+        return await readLegacyMappingPreview();
+      } catch (error) {
+        console.error("[LegacyMapping] Failed to read preview:", error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Mapping preview is unavailable" });
+      }
+    }),
+
+    dryRun: protectedProcedure
+      .input(z.object({
+        selectedTables: z.array(z.string().min(1)).min(1),
+        confirmReadOnly: z.literal(true),
+      }))
+      .mutation(async ({ input }) => {
+        try {
+          return await createLegacyDryRunReceipt(input.selectedTables);
+        } catch (error) {
+          console.error("[LegacyMapping] Failed to create dry-run receipt:", error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Dry-run preview is unavailable" });
+        }
+      }),
+  }),
+
   schedules: router({
     listByUser: protectedProcedure
       .query(async ({ ctx }) => {
@@ -270,6 +483,11 @@ export const appRouter = router({
 
   // ============ 理賠紀錄管理 ============
   claimRecords: router({
+    listByUser: protectedProcedure
+      .query(async ({ ctx }) => {
+        return db.getClaimRecordsByUserId(ctx.user.id);
+      }),
+
     listByClient: protectedProcedure
       .input(z.object({ clientId: z.number() }))
       .query(async ({ input }) => {

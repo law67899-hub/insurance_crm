@@ -2,11 +2,18 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLocation } from "wouter";
-import { Users, FileText, Calendar, AlertCircle, BarChart3 } from "lucide-react";
+import {
+  Users,
+  FileText,
+  Calendar,
+  AlertCircle,
+  ArrowRight,
+  Clock3,
+} from "lucide-react";
 import { trpc } from "@/lib/trpc";
 
 export default function Home() {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
 
   // 載入統計資料
@@ -41,18 +48,18 @@ export default function Home() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="crm-page space-y-8">
       {/* 歡迎區域 */}
-      <div>
-        <h1 className="text-3xl font-bold">歡迎，{user?.name || "使用者"}！</h1>
-        <p className="text-muted-foreground mt-2">
-          這是你的保險客戶管理儀表板
-        </p>
+      <div className="rounded-2xl border border-border/70 bg-card/80 p-6 shadow-sm">
+          <h1 className="text-3xl font-bold">今天先照顧最重要的客戶</h1>
+          <p className="text-muted-foreground mt-2">
+            從待辦、客戶動態與保單節點開始安排今天的聯繫。
+          </p>
       </div>
 
       {/* 統計卡片 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="crm-card-hover border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">總客戶數</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
@@ -63,7 +70,7 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="crm-card-hover border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">待處理提醒</CardTitle>
             <AlertCircle className="h-4 w-4 text-destructive" />
@@ -76,7 +83,7 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="crm-card-hover border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">保單管理</CardTitle>
             <FileText className="h-4 w-4 text-muted-foreground" />
@@ -87,7 +94,7 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="crm-card-hover border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">排程安排</CardTitle>
             <Calendar className="h-4 w-4 text-muted-foreground" />
@@ -100,16 +107,16 @@ export default function Home() {
       </div>
 
       {/* 快速操作 */}
-      <Card>
+      <Card className="border-border/70 shadow-sm">
         <CardHeader>
           <CardTitle>快速操作</CardTitle>
           <CardDescription>快速存取常用功能</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Button
               variant="outline"
-              className="h-auto flex-col items-start justify-start p-4"
+              className="h-auto min-w-0 flex-col items-start justify-start rounded-xl p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.03] hover:shadow-sm"
               onClick={() => setLocation("/clients")}
             >
               <Users className="h-6 w-6 mb-2" />
@@ -119,7 +126,7 @@ export default function Home() {
 
             <Button
               variant="outline"
-              className="h-auto flex-col items-start justify-start p-4"
+              className="h-auto min-w-0 flex-col items-start justify-start rounded-xl p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.03] hover:shadow-sm"
               onClick={() => setLocation("/policies")}
             >
               <FileText className="h-6 w-6 mb-2" />
@@ -129,7 +136,7 @@ export default function Home() {
 
             <Button
               variant="outline"
-              className="h-auto flex-col items-start justify-start p-4"
+              className="h-auto min-w-0 flex-col items-start justify-start rounded-xl p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.03] hover:shadow-sm"
               onClick={() => setLocation("/schedules")}
             >
               <Calendar className="h-6 w-6 mb-2" />
@@ -139,7 +146,7 @@ export default function Home() {
 
             <Button
               variant="outline"
-              className="h-auto flex-col items-start justify-start p-4"
+              className="h-auto min-w-0 flex-col items-start justify-start rounded-xl p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.03] hover:shadow-sm"
               onClick={() => setLocation("/reminders")}
             >
               <AlertCircle className="h-6 w-6 mb-2" />
@@ -149,6 +156,71 @@ export default function Home() {
           </div>
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-4">
+            <div>
+              <CardTitle>最近更新的客戶</CardTitle>
+              <CardDescription>從最近互動開始接續服務</CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setLocation("/clients")}>
+              查看全部 <ArrowRight className="ml-1 h-4 w-4" />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {clients && clients.length > 0 ? (
+              <div className="divide-y divide-border rounded-lg border">
+                {clients.slice(0, 5).map((client: any) => (
+                  <button
+                    key={client.id}
+                    type="button"
+                    className="flex w-full items-center justify-between gap-4 p-3 text-left transition-colors hover:bg-muted/50"
+                    onClick={() => setLocation(`/clients/${client.id}`)}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{client.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {client.occupation || "尚未填寫職業"}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {client.updatedAt
+                        ? new Date(client.updatedAt).toLocaleDateString("zh-TW")
+                        : "尚無更新"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                尚未有客戶資料，先建立第一位客戶吧。
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-4">
+            <div>
+              <CardTitle>今日工作節奏</CardTitle>
+              <CardDescription>把下一個聯繫節點變成明確行動</CardDescription>
+            </div>
+            <Clock3 className="h-5 w-5 text-muted-foreground" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="rounded-lg bg-muted/40 p-4">
+              <p className="font-medium">先完成待處理提醒</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {reminders?.length || 0} 個提醒等待確認，完成後會回到客戶服務節點。
+              </p>
+            </div>
+            <Button className="w-full" variant="outline" onClick={() => setLocation("/reminders")}>
+              開啟提醒中心 <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* 待辦提醒 */}
       {reminders && reminders.length > 0 && (

@@ -1,0 +1,18 @@
+﻿# Staging Security Evidence
+
+- Status: PASSED
+- Environment: staging
+- Project reference: bzzvawjszhcqtpfvqzxd
+- Generated at (UTC): 2026-08-03T19:58:36.2173396Z
+- Data mode: synthetic test rows only; each matrix ends with ROLLBACK
+- Notion: read-only; no Notion operation is invoked
+
+## Checks
+
+- Migration dry-run: remote database is up to date
+- SQL transport: db query --linked
+- Synthetic identities: owner, advisor, read_only, ai_service
+- 0003_security_hardening_test.sql: PASS
+- 0004_organization_source_completeness_test.sql: PASS
+- 0005_client_360_security_test.sql: PASS
+- 0006_client_360_secure_write_rpc_test.sql: PASS
