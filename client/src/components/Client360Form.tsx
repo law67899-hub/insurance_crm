@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
+import React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2 } from "lucide-react";
+import { formatRocDate, parseBirthDate } from "./client360Date";
 
 type Client360FormProps = {
   initialData: any;
@@ -46,10 +48,11 @@ const emptyAddress = () => ({
 export default function Client360Form({ initialData, onSubmit, onCancel, isLoading = false }: Client360FormProps) {
   const initialClient = initialData?.client ?? initialData ?? {};
   const initialFinancial = initialData?.financialProfile ?? {};
+  const initialBirthDate = parseBirthDate(initialClient.birthDate);
   const [client, setClient] = useState({
     name: initialClient.name ?? "",
     gender: initialClient.gender ?? "",
-    birthDate: asDate(initialClient.birthDate),
+    birthDate: initialBirthDate ?? "",
     idNumber: initialClient.idNumber ?? "",
     phone: initialClient.phone ?? "",
     homePhone: initialClient.homePhone ?? "",
@@ -67,6 +70,7 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
     militaryStatus: initialClient.militaryStatus ?? "",
     notes: initialClient.notes ?? "",
   });
+  const [birthDateInput, setBirthDateInput] = useState(() => formatRocDate(initialBirthDate));
   const [financialProfile, setFinancialProfile] = useState({
     annualWorkIncome: asNumber(initialFinancial.annualWorkIncome),
     annualOtherIncome: asNumber(initialFinancial.annualOtherIncome),
@@ -119,14 +123,15 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
     })),
   );
 
+  const normalizedBirthDate = parseBirthDate(birthDateInput);
   const age = useMemo(() => {
-    if (!client.birthDate) return null;
-    const birth = new Date(client.birthDate);
+    if (!normalizedBirthDate) return null;
+    const birth = new Date(`${normalizedBirthDate}T00:00:00`);
     const today = new Date();
     let value = today.getFullYear() - birth.getFullYear();
     if (today < new Date(today.getFullYear(), birth.getMonth(), birth.getDate())) value -= 1;
     return value >= 0 ? value : null;
-  }, [client.birthDate]);
+  }, [normalizedBirthDate]);
 
   const updateClient = (key: string, value: string) => setClient((current) => ({ ...current, [key]: value }));
   const updateFinancial = (key: string, value: string) => setFinancialProfile((current) => ({ ...current, [key]: value }));
@@ -140,7 +145,7 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
       client: {
         ...client,
         idNumber: client.idNumber || null,
-        birthDate: client.birthDate || null,
+        birthDate: normalizedBirthDate,
       },
       financialProfile: {
         ...financialProfile,
@@ -175,11 +180,12 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
         <div className="grid gap-4 md:grid-cols-3">
           <div className="space-y-2 md:col-span-2"><Label>姓名 *</Label><Input value={client.name} onChange={(e) => updateClient("name", e.target.value)} required /></div>
           <div className="space-y-2"><Label>性別</Label><Select value={client.gender} onValueChange={(value) => updateClient("gender", value)}><SelectTrigger><SelectValue placeholder="選擇性別" /></SelectTrigger><SelectContent><SelectItem value="male">男性</SelectItem><SelectItem value="female">女性</SelectItem><SelectItem value="other">其他</SelectItem><SelectItem value="unknown">未提供</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label>生日</Label><Input type="date" value={client.birthDate} onChange={(e) => updateClient("birthDate", e.target.value)} /></div>
-          <div className="space-y-2"><Label>年齡（自動計算）</Label><Input value={age === null ? "" : `${age} 歲`} readOnly className="bg-muted/50" /></div>
           <div className="space-y-2"><Label>身分證字號</Label><Input value={client.idNumber} onChange={(e) => updateClient("idNumber", e.target.value)} placeholder="儲存時加密" /></div>
+          <div className="space-y-2"><Label>生日（民國）</Label><Input type="text" inputMode="numeric" value={birthDateInput} onChange={(e) => setBirthDateInput(e.target.value)} onBlur={() => { if (normalizedBirthDate) setBirthDateInput(formatRocDate(normalizedBirthDate)); }} placeholder="例如 民國77/04/15" /></div>
+          <div className="space-y-2"><Label>年齡（自動計算）</Label><Input value={age === null ? "" : `${age} 歲`} readOnly className="bg-muted/50" /></div>
           <div className="space-y-2"><Label>手機</Label><Input value={client.phone} onChange={(e) => updateClient("phone", e.target.value)} /></div>
           <div className="space-y-2"><Label>住家電話</Label><Input value={client.homePhone} onChange={(e) => updateClient("homePhone", e.target.value)} /></div>
+          <div className="space-y-2"><Label>公司電話</Label><Input value={client.companyPhone} onChange={(e) => updateClient("companyPhone", e.target.value)} /></div>
           <div className="space-y-2"><Label>信箱</Label><Input type="email" value={client.email} onChange={(e) => updateClient("email", e.target.value)} /></div>
         </div>
       </section>
