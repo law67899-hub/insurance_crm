@@ -3,7 +3,7 @@
 - Status: PASSED
 - Environment: staging
 - Project reference: bzzvawjszhcqtpfvqzxd
-- Generated at (UTC): 2026-08-03T20:47:58.3645068Z
+- Generated at (UTC): 2026-08-11T12:26:07.2787255Z
 - Data mode: pre-authenticated staging test JWT, synthetic workspace, and synthetic client only
 - No anonymous signup, email address, password, or other PII is used
 - Notion: read-only; no Notion operation is invoked
