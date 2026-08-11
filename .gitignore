@@ -116,5 +116,8 @@ supabase/.temp/
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 
+# Superpowers visual brainstorming artifacts
+.superpowers/
+
 # Manus version file (auto-generated, not part of source)
 client/public/__manus__/version.json
