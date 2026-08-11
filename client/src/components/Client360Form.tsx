@@ -5,7 +5,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2 } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { Check, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
+import { OCCUPATION_CLASSIFICATIONS, type OccupationClassification } from "@/data/occupationClassifications";
 import { formatRocDate, parseBirthDate } from "./client360Date";
 
 type Client360FormProps = {
@@ -124,6 +128,7 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
   );
 
   const normalizedBirthDate = parseBirthDate(birthDateInput);
+  const [occupationOpen, setOccupationOpen] = useState(false);
   const age = useMemo(() => {
     if (!normalizedBirthDate) return null;
     const birth = new Date(`${normalizedBirthDate}T00:00:00`);
@@ -132,6 +137,23 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
     if (today < new Date(today.getFullYear(), birth.getMonth(), birth.getDate())) value -= 1;
     return value >= 0 ? value : null;
   }, [normalizedBirthDate]);
+
+  const selectedOccupation = OCCUPATION_CLASSIFICATIONS.find(
+    (item) => item.name === client.occupation && item.grade === client.occupationGrade,
+  );
+  const occupationTriggerLabel = selectedOccupation
+    ? `${selectedOccupation.majorCategory}／${selectedOccupation.name}（職級 ${selectedOccupation.grade}）`
+    : client.occupation
+      ? `${client.occupation}${client.occupationGrade ? `（職級 ${client.occupationGrade}）` : ""}`
+      : "選擇職業類別／職級";
+  const selectOccupation = (option: OccupationClassification) => {
+    setClient((current) => ({
+      ...current,
+      occupation: option.name,
+      occupationGrade: option.grade,
+    }));
+    setOccupationOpen(false);
+  };
 
   const updateClient = (key: string, value: string) => setClient((current) => ({ ...current, [key]: value }));
   const updateFinancial = (key: string, value: string) => setFinancialProfile((current) => ({ ...current, [key]: value }));
@@ -191,12 +213,51 @@ export default function Client360Form({ initialData, onSubmit, onCancel, isLoadi
       </section>
 
       <section className="space-y-4 rounded-2xl border bg-card/60 p-5">
-        <div><h3 className="font-semibold">經歷／學歷</h3><p className="text-sm text-muted-foreground">對應 Notion 的服務單位、職位名稱與工作內容。</p></div>
+        <div><h3 className="font-semibold">經歷／學歷</h3><p className="text-sm text-muted-foreground">職業類別與職級依附檔台灣職業分類表選取；其他背景資料可補充說明。</p></div>
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2"><Label>職業類別</Label><Input value={client.occupation} onChange={(e) => updateClient("occupation", e.target.value)} /></div>
+          <div className="space-y-2 md:col-span-2">
+            <Label>職業類別／職級（台灣職業分類表）</Label>
+            <Popover open={occupationOpen} onOpenChange={setOccupationOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={occupationOpen}
+                  className="w-full justify-between text-left font-normal"
+                >
+                  <span className="truncate">{occupationTriggerLabel}</span>
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="start">
+                <Command>
+                  <CommandInput placeholder="搜尋職業、類別或代碼…" />
+                  <CommandList className="max-h-80">
+                    <CommandEmpty>找不到符合的職業</CommandEmpty>
+                    <CommandGroup heading={`台灣職業分類（${OCCUPATION_CLASSIFICATIONS.length} 筆）`}>
+                      {OCCUPATION_CLASSIFICATIONS.map((option) => (
+                        <CommandItem
+                          key={option.code}
+                          value={`${option.code} ${option.majorCategory} ${option.name} 職級${option.grade}`}
+                          onSelect={() => selectOccupation(option)}
+                        >
+                          <Check className={cn("mr-2 h-4 w-4", selectedOccupation?.code === option.code ? "opacity-100" : "opacity-0")} />
+                          <div className="min-w-0">
+                            <p className="truncate">{option.name}</p>
+                            <p className="text-xs text-muted-foreground">{option.majorCategory} · 職級 {option.grade} · {option.code}</p>
+                          </div>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            <p className="text-xs text-muted-foreground">選定後會保存職業名稱與職級；代碼先供查找與核對。</p>
+          </div>
           <div className="space-y-2"><Label>服務單位</Label><Input value={client.company} onChange={(e) => updateClient("company", e.target.value)} /></div>
           <div className="space-y-2"><Label>職稱</Label><Input value={client.jobTitle} onChange={(e) => updateClient("jobTitle", e.target.value)} /></div>
-          <div className="space-y-2"><Label>職業職級</Label><Input value={client.occupationGrade} onChange={(e) => updateClient("occupationGrade", e.target.value)} /></div>
           <div className="space-y-2 md:col-span-2"><Label>工作內容</Label><Textarea value={client.jobContent} onChange={(e) => updateClient("jobContent", e.target.value)} rows={3} /></div>
           <div className="space-y-2"><Label>學歷</Label><Select value={client.education} onValueChange={(value) => updateClient("education", value)}><SelectTrigger><SelectValue placeholder="選擇學歷" /></SelectTrigger><SelectContent>{["國小", "國中", "高中職", "專科大學", "碩士", "博士", "其他"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><Label>兵役</Label><Select value={client.militaryStatus} onValueChange={(value) => updateClient("militaryStatus", value)}><SelectTrigger><SelectValue placeholder="選擇兵役狀態" /></SelectTrigger><SelectContent><SelectItem value="served">已服役</SelectItem><SelectItem value="exempt">免役</SelectItem><SelectItem value="deferred">延期</SelectItem><SelectItem value="not_applicable">不適用</SelectItem><SelectItem value="unknown">未提供</SelectItem></SelectContent></Select></div>
