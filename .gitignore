@@ -119,5 +119,8 @@ supabase/.temp/
 # Superpowers visual brainstorming artifacts
 .superpowers/
 
+# Local Git worktrees
+.worktrees/
+
 # Manus version file (auto-generated, not part of source)
 client/public/__manus__/version.json
