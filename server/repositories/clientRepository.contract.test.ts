@@ -538,6 +538,91 @@ describe("Supabase repository response validation", () => {
     });
   });
 
+  it("accepts numeric(7,4) asset share/rate and rejects values over four decimals", async () => {
+    const assetRow = {
+      id: "00000000-0000-4000-8000-000000000031",
+      asset_kind: "financial",
+      asset_type: "stock",
+      asset_name: null,
+      estimated_value: "10.00",
+      ownership_share: "100.0000",
+      loan_amount: null,
+      loan_interest_rate: "2.1000",
+      loan_term_months: null,
+      monthly_payment: null,
+      currency: "TWD",
+      valuation_date: null,
+      institution_name_ciphertext: null,
+      institution_name_hash: null,
+      address_ciphertext: null,
+      address_hash: null,
+      loan_institution_ciphertext: null,
+      loan_institution_hash: null,
+      notes_ciphertext: null,
+      notes_hash: null,
+    };
+    const repository = createSupabaseClientRepository({
+      ...supabaseOptions(),
+      fetcher: async input => {
+        const url = String(input);
+        if (url.includes("/clients?")) return response([clientRow]);
+        if (url.includes("client_financial_assets"))
+          return response([assetRow]);
+        return response([]);
+      },
+    });
+
+    await expect(repository.get360(clientId)).resolves.toMatchObject({
+      assets: [
+        {
+          ownershipShare: "100.00",
+          loanInterestRate: "2.10",
+        },
+      ],
+    });
+
+    const numericRepository = createSupabaseClientRepository({
+      ...supabaseOptions(),
+      fetcher: async input => {
+        const url = String(input);
+        if (url.includes("/clients?")) return response([clientRow]);
+        if (url.includes("client_financial_assets")) {
+          return response([
+            {
+              ...assetRow,
+              ownership_share: 50.125,
+              loan_interest_rate: 2.1,
+            },
+          ]);
+        }
+        return response([]);
+      },
+    });
+    await expect(numericRepository.get360(clientId)).resolves.toMatchObject({
+      assets: [
+        {
+          ownershipShare: "50.13",
+          loanInterestRate: "2.10",
+        },
+      ],
+    });
+
+    const overScaleRepository = createSupabaseClientRepository({
+      ...supabaseOptions(),
+      fetcher: async input => {
+        const url = String(input);
+        if (url.includes("/clients?")) return response([clientRow]);
+        if (url.includes("client_financial_assets")) {
+          return response([{ ...assetRow, loan_interest_rate: "2.10000" }]);
+        }
+        return response([]);
+      },
+    });
+    await expect(overScaleRepository.get360(clientId)).rejects.toMatchObject({
+      code: "UPSTREAM_UNAVAILABLE",
+    });
+  });
+
   it("rejects an invalid upsert RPC result shape", async () => {
     const repository = createSupabaseClientRepository({
       ...supabaseOptions(),

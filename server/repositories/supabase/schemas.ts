@@ -11,6 +11,19 @@ const moneyValueSchema = z.union([
   z.number().finite().nonnegative(),
 ]);
 
+/** numeric(7,4) columns used for ownership/rates. */
+const decimal74StringSchema = z
+  .string()
+  .regex(/^\d+(\.\d{1,4})?$/)
+  .refine(value => Number(value) >= 0 && Number(value) <= 100);
+const decimal74NumberSchema = z
+  .number()
+  .finite()
+  .refine(value => value >= 0 && value <= 100)
+  .refine(value => Number(value.toFixed(4)) === value);
+const decimal74Schema = z.union([decimal74StringSchema, decimal74NumberSchema]);
+const ownershipShareSchema = decimal74Schema.refine(value => Number(value) > 0);
+
 const envelopeSchema = z
   .string()
   .regex(/^enc:v\d+:/)
@@ -122,9 +135,9 @@ export const assetRowSchema = z
     asset_type: z.string().trim().min(1),
     asset_name: z.string().nullable(),
     estimated_value: moneyValueSchema,
-    ownership_share: moneyValueSchema,
+    ownership_share: ownershipShareSchema,
     loan_amount: moneyValueSchema.nullable(),
-    loan_interest_rate: moneyValueSchema.nullable(),
+    loan_interest_rate: decimal74Schema.nullable(),
     loan_term_months: z.number().int().positive().nullable(),
     monthly_payment: moneyValueSchema.nullable(),
     currency: z.literal("TWD"),
