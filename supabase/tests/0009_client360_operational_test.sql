@@ -110,6 +110,16 @@ select pg_temp.assert_true(
 );
 
 select pg_temp.assert_true(
+  (
+    select convalidated
+    from pg_constraint
+    where conrelid = 'public.client_addresses'::regclass
+      and conname = 'client_addresses_plaintext_address_line_forbidden'
+  ),
+  'client address plaintext constraint is validated'
+);
+
+select pg_temp.assert_true(
   not has_function_privilege(
     'authenticated',
     'private.current_workspace_id()',
@@ -335,6 +345,22 @@ on conflict (id) do nothing;
 
 set local role authenticated;
 select pg_temp.become_authenticated('f1100000-0000-4000-8000-000000000001');
+
+do $$
+declare
+  denied boolean := false;
+begin
+  begin
+    perform private.current_workspace_id();
+  exception when insufficient_privilege then
+    denied := true;
+  end;
+  perform pg_temp.assert_true(
+    denied,
+    'authenticated direct workspace resolver call is permission denied'
+  );
+end;
+$$;
 
 create temporary table captured_client(id uuid) on commit drop;
 
@@ -584,6 +610,32 @@ select pg_temp.assert_true(
   ) = 0,
   'plaintext address aliases never persist address_line'
 );
+
+do $$
+declare
+  rejected boolean := false;
+begin
+  begin
+    perform public.upsert_client_360(
+      jsonb_build_object(
+        'clientId', (select id from captured_client),
+        'client', jsonb_build_object('name', 'SYNTHETIC WAVE1 OWNER'),
+        'addresses', jsonb_build_array(
+          jsonb_build_object(
+            'type', 'residential',
+            'address', 'PLAINTEXT-ADDRESS'
+          )
+        ),
+        'assets', '[]'::jsonb
+      ),
+      null
+    );
+  exception when others then
+    rejected := sqlerrm like '%CRM_PLAINTEXT_PROTECTED_FIELD%';
+  end;
+  perform pg_temp.assert_true(rejected, 'plain address alias is rejected');
+end;
+$$;
 
 do $$
 declare

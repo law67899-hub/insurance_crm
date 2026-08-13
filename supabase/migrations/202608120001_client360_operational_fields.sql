@@ -10,6 +10,20 @@ alter table public.clients
 alter table public.client_financial_profiles
   add column household_totals_as_of date;
 
+do $$
+begin
+  if exists (
+    select 1
+    from public.client_addresses
+    where address_line is not null
+  ) then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CRM_ADDRESS_PLAINTEXT_MIGRATION_REQUIRED';
+  end if;
+end;
+$$;
+
 alter table public.client_addresses
   add column address_ciphertext text,
   add column address_hash text,
@@ -23,7 +37,7 @@ alter table public.client_addresses
   ),
   add constraint client_addresses_plaintext_address_line_forbidden check (
     address_line is null
-  ) not valid;
+  );
 
 -- ---------------------------------------------------------------------------
 -- 1. Private helpers used by the security-invoker write boundary.
