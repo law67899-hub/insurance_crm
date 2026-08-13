@@ -15,7 +15,8 @@ $testCases = @(
     [pscustomobject]@{ File = "0005_client_360_security_test.sql"; Marker = "CLIENT 360 SECURITY MATRIX PASSED" },
     [pscustomobject]@{ File = "0006_client_360_secure_write_rpc_test.sql"; Marker = "CLIENT 360 SECURE WRITE RPC MATRIX PASSED" },
     [pscustomobject]@{ File = "0007_advisor_security_hardening_test.sql"; Marker = "ADVISOR SECURITY HARDENING MATRIX PASSED" },
-    [pscustomobject]@{ File = "0008_advisor_private_rpc_boundaries_test.sql"; Marker = "ADVISOR PRIVATE RPC BOUNDARIES MATRIX PASSED" }
+    [pscustomobject]@{ File = "0008_advisor_private_rpc_boundaries_test.sql"; Marker = "ADVISOR PRIVATE RPC BOUNDARIES MATRIX PASSED" },
+    [pscustomobject]@{ File = "0009_client360_operational_test.sql"; Marker = "CLIENT 360 OPERATIONAL MATRIX PASSED" }
 )
 
 function Stop-StagingSecurity {

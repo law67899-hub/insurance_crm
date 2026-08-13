@@ -7,7 +7,10 @@ $testFiles = @(
     (Join-Path $projectRoot "supabase\tests\0003_security_hardening_test.sql"),
     (Join-Path $projectRoot "supabase\tests\0004_organization_source_completeness_test.sql"),
     (Join-Path $projectRoot "supabase\tests\0005_client_360_security_test.sql"),
-    (Join-Path $projectRoot "supabase\tests\0006_client_360_secure_write_rpc_test.sql")
+    (Join-Path $projectRoot "supabase\tests\0006_client_360_secure_write_rpc_test.sql"),
+    (Join-Path $projectRoot "supabase\tests\0007_advisor_security_hardening_test.sql"),
+    (Join-Path $projectRoot "supabase\tests\0008_advisor_private_rpc_boundaries_test.sql"),
+    (Join-Path $projectRoot "supabase\tests\0009_client360_operational_test.sql")
 )
 
 $dockerCommand = Get-Command "docker.exe" -ErrorAction SilentlyContinue
