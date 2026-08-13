@@ -216,3 +216,11 @@ The final sanitizer now removes embedded bearer/JWT values and URL query strings
 New regression evidence covers the embedded sentinel credential/query, session-event preservation, stored-session loss and the real dual-field legacy error shape. After these changes, full regression is **24 files / 98 tests PASS**; TypeScript, schema validation and production build also PASS.
 
 Fix round 3 commit subject: `fix: make formal auth gate fail closed` (the controller records the finalized SHA in the SDD ledger).
+
+## Fix round 4 — session replay metadata-only boundary
+
+The round-3 review proved that preserving recursively sanitized session events was still unsafe because generic DOM `text` and form `value` fields can contain names, contact data, addresses, finances or visit notes without a recognizable key. The final persistence boundary now reduces every session event to metadata only: timestamp, event kind, query-free URL and viewport. The complete DOM target and event payload are discarded before disk write.
+
+The regression fixture includes sentinel client name and address values in both `payload.value` and `target.text`; neither can appear in the sanitized output, while safe event metadata remains available for diagnostics.
+
+Fix round 4 commit subject: `fix: reduce session replay to safe metadata` (the controller records the finalized SHA in the SDD ledger).

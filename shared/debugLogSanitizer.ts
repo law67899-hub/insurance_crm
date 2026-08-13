@@ -97,6 +97,18 @@ const stripNetworkPayload = (value: unknown): unknown => {
   };
 };
 
+const stripSessionEvent = (value: unknown): unknown => {
+  const entry = asRecord(sanitizeDebugLogValue(value));
+  if (!entry) return entry;
+  return {
+    timestamp: entry.timestamp,
+    kind: entry.kind,
+    url: typeof entry.url === "string" ? entry.url.split("?", 1)[0] : entry.url,
+    viewport: entry.viewport,
+    payload: null,
+  };
+};
+
 /** Sanitizes the full browser collector payload at the final disk boundary. */
 export function sanitizeDebugLogPayload(value: unknown): unknown {
   const payload = asRecord(sanitizeDebugLogValue(value));
@@ -105,6 +117,9 @@ export function sanitizeDebugLogPayload(value: unknown): unknown {
     ...payload,
     networkRequests: Array.isArray(payload.networkRequests)
       ? payload.networkRequests.map(stripNetworkPayload)
+      : [],
+    sessionEvents: Array.isArray(payload.sessionEvents)
+      ? payload.sessionEvents.map(stripSessionEvent)
       : [],
   };
 }

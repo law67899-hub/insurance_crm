@@ -51,12 +51,33 @@ describe("debug log sanitizer", () => {
           message: `Request failed Authorization: Bearer ${jwt} GET /api/trpc/clients.list?search=SensitiveClientName`,
         },
       ],
-      sessionEvents: [{ type: "navigation", path: "/clients" }],
+      sessionEvents: [
+        {
+          timestamp: 1,
+          kind: "change",
+          url: "/clients/synthetic?search=SensitiveClientName",
+          viewport: { width: 1280, height: 720 },
+          payload: {
+            value: "SensitiveClientAddress",
+            target: { text: "SensitiveClientName", ariaLabel: "Client name" },
+          },
+        },
+      ],
     });
 
-    expect(JSON.stringify(payload)).not.toMatch(/eyJzdWIi|SensitiveClientName/);
+    expect(JSON.stringify(payload)).not.toMatch(
+      /eyJzdWIi|SensitiveClientName|SensitiveClientAddress/
+    );
     expect(payload).toMatchObject({
-      sessionEvents: [{ type: "navigation", path: "/clients" }],
+      sessionEvents: [
+        {
+          timestamp: 1,
+          kind: "change",
+          url: "/clients/synthetic",
+          viewport: { width: 1280, height: 720 },
+          payload: null,
+        },
+      ],
     });
   });
 
