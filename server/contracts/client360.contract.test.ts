@@ -1,17 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { client360UpdateSchema, moneySchema } from "@shared/crm";
+import { client360UpdateSchema, isoDateSchema, moneySchema } from "@shared/crm";
 
 describe("Client 360 contracts", () => {
-  it("accepts decimal money and excludes derived personal total", () => {
+  it("accepts decimal money", () => {
     expect(moneySchema.parse("1200000.00")).toBe("1200000.00");
-    const parsed = client360UpdateSchema.parse({
-      expectedUpdatedAt: "2026-08-12T00:00:00.000Z",
-      client: { name: "測試客戶", birthDate: "1990-01-02" },
-      financialProfile: { annualWorkIncome: "1200000.00" },
-      addresses: [],
-      assets: [],
-    });
-    expect(parsed.financialProfile).not.toHaveProperty("personalTotalAssets");
+  });
+
+  it("rejects derived personal total in update payload", () => {
+    expect(() =>
+      client360UpdateSchema.parse({
+        expectedUpdatedAt: "2026-08-12T00:00:00.000Z",
+        client: { name: "測試客戶", birthDate: "1990-01-02" },
+        financialProfile: {
+          annualWorkIncome: "1200000.00",
+          personalTotalAssets: "1200000.00",
+        },
+        addresses: [],
+        assets: [],
+      })
+    ).toThrow();
+  });
+
+  it("accepts leap-day only in leap years and rejects impossible calendar dates", () => {
+    expect(isoDateSchema.parse("2024-02-29")).toBe("2024-02-29");
+    expect(() => isoDateSchema.parse("2023-02-29")).toThrow();
+    expect(() => isoDateSchema.parse("2026-02-31")).toThrow();
+    expect(() => isoDateSchema.parse("2026-13-40")).toThrow();
   });
 
   it("rejects ROC display dates at the API boundary", () => {

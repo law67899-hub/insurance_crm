@@ -131,6 +131,7 @@ export const client360UpdateSchema = z
         householdTotalsAsOf: isoDateSchema.nullable().optional(),
         bankingSummary: z.string().nullable().optional(),
       })
+      .strict()
       .optional(),
     addresses: z.array(
       clientAddressSchema

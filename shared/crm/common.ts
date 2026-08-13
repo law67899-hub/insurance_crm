@@ -12,7 +12,7 @@ export const crmRoleSchema = z.enum([
 ]);
 export type CrmRole = z.infer<typeof crmRoleSchema>;
 
-export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const isoDateSchema = z.iso.date();
 export const isoDateTimeSchema = z.string().datetime({ offset: true });
 export const moneySchema = z.string().regex(/^\d+(\.\d{1,2})?$/);
 export const writeRoleSchema = z.literal("owner");
