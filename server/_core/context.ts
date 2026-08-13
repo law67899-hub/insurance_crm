@@ -3,17 +3,21 @@ import type { User } from "../../drizzle/schema";
 import { sdk } from "./sdk";
 import { ENV } from "./env";
 import { DEMO_USER_ID } from "./demoStore";
+import { resolveCrmSession, type CrmSession } from "../auth/crmSession";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
   user: User | null;
+  /** Formal CRM auth context; null means fail-closed for CRM procedures. */
+  crmSession: CrmSession | null;
 };
 
 export async function createContext(
   opts: CreateExpressContextOptions
 ): Promise<TrpcContext> {
   let user: User | null = null;
+  let crmSession: CrmSession | null = null;
 
   try {
     user = await sdk.authenticateRequest(opts.req);
@@ -36,9 +40,18 @@ export async function createContext(
     };
   }
 
+  try {
+    crmSession = await resolveCrmSession(opts.req);
+  } catch {
+    // CRM authentication is optional for public procedures.  CRM procedures
+    // require a non-null session and therefore fail closed in their middleware.
+    crmSession = null;
+  }
+
   return {
     req: opts.req,
     res: opts.res,
     user,
+    crmSession,
   };
 }

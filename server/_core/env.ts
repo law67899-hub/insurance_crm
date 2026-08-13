@@ -5,6 +5,15 @@ const parsePositiveInt = (value: string | undefined, fallback: number) => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+export type CrmDataProvider =
+  | "demo"
+  | "supabase"
+  | "legacy_mysql"
+  | "unconfigured";
+
+const localDemoMode =
+  process.env.NODE_ENV !== "production" && process.env.CRM_DEMO_MODE === "true";
+
 export const ENV = {
   appId: process.env.VITE_APP_ID ?? "",
   cookieSecret: process.env.JWT_SECRET ?? "",
@@ -16,27 +25,20 @@ export const ENV = {
    */
   dataProvider: (() => {
     const configured = process.env.CRM_DATA_PROVIDER?.trim().toLowerCase();
-    if (
-      configured === "demo" ||
-      configured === "supabase" ||
-      configured === "legacy_mysql"
-    ) {
+    if (configured === "supabase" || configured === "legacy_mysql") {
       return configured;
     }
-    if (
-      process.env.NODE_ENV !== "production" &&
-      process.env.CRM_DEMO_MODE === "true"
-    ) {
+    if (configured === "demo" && localDemoMode) {
       return "demo";
     }
-    return process.env.DATABASE_URL ? "legacy_mysql" : "unconfigured";
-  })() as "demo" | "supabase" | "legacy_mysql" | "unconfigured",
+    if (!configured && localDemoMode) return "demo";
+    if (!configured && process.env.DATABASE_URL) return "legacy_mysql";
+    return "unconfigured";
+  })() as CrmDataProvider,
   oAuthServerUrl: process.env.OAUTH_SERVER_URL ?? "",
   ownerOpenId: process.env.OWNER_OPEN_ID ?? "",
   isProduction: process.env.NODE_ENV === "production",
-  demoMode:
-    process.env.NODE_ENV !== "production" &&
-    process.env.CRM_DEMO_MODE === "true",
+  demoMode: localDemoMode,
   aiProvider: (process.env.AI_PROVIDER ?? "openai").trim().toLowerCase(),
   openaiApiKey: process.env.OPENAI_API_KEY ?? "",
   openaiBaseUrl: (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1")
