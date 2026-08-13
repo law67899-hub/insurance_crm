@@ -148,6 +148,8 @@ export const client360UpdateSchema = z
   })
   .strict();
 
+export type Client360Update = z.infer<typeof client360UpdateSchema>;
+
 export const clientListQuerySchema = z.object({
   search: z.string().trim().max(100).default(""),
   limit: z.number().int().min(1).max(100).default(25),

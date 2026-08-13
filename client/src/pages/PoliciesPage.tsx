@@ -71,7 +71,7 @@ export default function PoliciesPage() {
   const { data: policies, isLoading, error } = trpc.policies.listByUser.useQuery();
   const { data: clients } = trpc.clients.list.useQuery();
   const createMutation = trpc.policies.create.useMutation();
-  const clientMap = useMemo(() => new Map((clients ?? []).map((client) => [client.id, client.name])), [clients]);
+  const clientMap = useMemo(() => new Map<string, string>((clients ?? []).map(client => [String(client.id), client.name])), [clients]);
 
   const filteredPolicies = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase("zh-TW");
@@ -80,7 +80,7 @@ export default function PoliciesPage() {
       if (!matchesType) return false;
       if (!query) return true;
       return [
-        clientMap.get(policy.clientId),
+        clientMap.get(String(policy.clientId)),
         policy.insuranceCompany,
         policy.policyNumber,
         policy.mainCoverageType,
@@ -100,7 +100,7 @@ export default function PoliciesPage() {
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.clientId) return;
+    if (!form.clientId || !/^\d+$/.test(form.clientId)) return;
     await createMutation.mutateAsync({
       clientId: Number(form.clientId),
       policyType: form.policyType,
@@ -168,7 +168,7 @@ export default function PoliciesPage() {
             <div className="relative w-full md:max-w-md"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="搜尋保戶、保單號碼、公司或主約" className="pl-9 pr-9" aria-label="搜尋保單" />{searchTerm ? <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2" onClick={() => setSearchTerm("")}><X className="h-4 w-4" /></Button> : null}</div>
             <div className="flex items-center gap-2"><span className="text-sm text-muted-foreground">類型</span><select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as typeof typeFilter)} className="h-9 rounded-md border border-input bg-background px-3 text-sm"><option value="all">全部</option><option value="life">壽險</option><option value="property">產險</option></select><span className="text-sm text-muted-foreground">{filteredPolicies.length} 筆</span></div>
           </div>
-          <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="px-3 py-3 font-medium">保戶</th><th className="px-3 py-3 font-medium">保單／公司</th><th className="px-3 py-3 font-medium">主約</th><th className="px-3 py-3 font-medium">保費</th><th className="px-3 py-3 font-medium">繳費</th><th className="px-3 py-3 font-medium">到期</th><th className="px-3 py-3 font-medium">狀態</th></tr></thead><tbody>{filteredPolicies.map((policy) => <tr key={policy.id} className="border-b last:border-0 hover:bg-muted/30"><td className="px-3 py-3 font-medium">{clientMap.get(policy.clientId) ?? `保戶 #${policy.clientId}`}</td><td className="px-3 py-3"><div>{policy.policyNumber}</div><div className="text-xs text-muted-foreground">{policy.insuranceCompany} · {policyTypeLabel[policy.policyType]}</div></td><td className="px-3 py-3">{policy.mainCoverageType}</td><td className="px-3 py-3">${money.format(Number(policy.premium ?? 0))}</td><td className="px-3 py-3">{frequencyLabel[policy.paymentFrequency]}</td><td className="px-3 py-3">{formatDate(policy.expiryDate)}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-medium ${statusTone(policy.status)}`}>{statusLabel[policy.status] ?? policy.status}</span></td></tr>)}{filteredPolicies.length === 0 ? <tr><td colSpan={7} className="px-3 py-12 text-center text-muted-foreground">目前沒有符合條件的保單。</td></tr> : null}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="px-3 py-3 font-medium">保戶</th><th className="px-3 py-3 font-medium">保單／公司</th><th className="px-3 py-3 font-medium">主約</th><th className="px-3 py-3 font-medium">保費</th><th className="px-3 py-3 font-medium">繳費</th><th className="px-3 py-3 font-medium">到期</th><th className="px-3 py-3 font-medium">狀態</th></tr></thead><tbody>{filteredPolicies.map((policy) => <tr key={policy.id} className="border-b last:border-0 hover:bg-muted/30"><td className="px-3 py-3 font-medium">{clientMap.get(String(policy.clientId)) ?? `保戶 #${policy.clientId}`}</td><td className="px-3 py-3"><div>{policy.policyNumber}</div><div className="text-xs text-muted-foreground">{policy.insuranceCompany} · {policyTypeLabel[policy.policyType]}</div></td><td className="px-3 py-3">{policy.mainCoverageType}</td><td className="px-3 py-3">${money.format(Number(policy.premium ?? 0))}</td><td className="px-3 py-3">{frequencyLabel[policy.paymentFrequency]}</td><td className="px-3 py-3">{formatDate(policy.expiryDate)}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-medium ${statusTone(policy.status)}`}>{statusLabel[policy.status] ?? policy.status}</span></td></tr>)}{filteredPolicies.length === 0 ? <tr><td colSpan={7} className="px-3 py-12 text-center text-muted-foreground">目前沒有符合條件的保單。</td></tr> : null}</tbody></table></div>
         </CardContent>
       </Card>
     </div>

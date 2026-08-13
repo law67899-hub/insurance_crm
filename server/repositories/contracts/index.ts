@@ -2,6 +2,13 @@ import type { CrmSession } from "../../auth/crmSession";
 import type { ClientRepository } from "./clientRepository";
 import type { InteractionRepository } from "./interactionRepository";
 
+export type {
+  ClientRepositorySaveInput,
+  ClientListQuery,
+  Client360Update,
+} from "./clientRepository";
+export type { InteractionCreate } from "./interactionRepository";
+
 export type CrmRepositoryProvider = "demo" | "supabase";
 export type CrmConfiguredProvider =
   | CrmRepositoryProvider

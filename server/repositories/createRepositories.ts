@@ -88,6 +88,20 @@ export const createSupabaseRepositories = (
   };
 };
 
+/** Build the request-scoped concrete adapters used by formal CRM routers. */
+export const createFormalRepositories = (session: CrmSession) =>
+  createRepositories({
+    provider: ENV.dataProvider,
+    session,
+    demoFactory: context =>
+      createDemoRepositories({ session: context.session, provider: "demo" }),
+    supabaseFactory: context =>
+      createSupabaseRepositories({
+        session: context.session,
+        provider: "supabase",
+      }),
+  });
+
 const isOptions = (
   value: CreateRepositoriesOptions | CrmSession
 ): value is CreateRepositoriesOptions => "session" in value;
