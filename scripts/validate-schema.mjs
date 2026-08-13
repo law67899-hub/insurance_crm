@@ -230,6 +230,7 @@ for (const requiredPattern of [
   /set local role authenticated/,
   /CRM_FORBIDDEN/,
   /authenticated cannot invoke private workspace resolver directly/,
+  /workspace resolvers use one aggregate snapshot statement/,
   /encrypted address is persisted without plaintext/,
   /camelCase plaintext address alias is rejected/,
   /snake_case plaintext address alias is rejected/,

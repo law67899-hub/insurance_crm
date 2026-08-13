@@ -131,6 +131,33 @@ select pg_temp.assert_true(
   'current workspace resolver is private and SECURITY INVOKER'
 );
 
+select pg_temp.assert_true(
+  (
+    with resolver_definitions as (
+      select regexp_replace(
+        lower(pg_get_functiondef(p.oid)),
+        '\s+',
+        ' ',
+        'g'
+      ) as body
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where (n.nspname = 'private' and p.proname = 'current_workspace_id')
+         or (n.nspname = 'public' and p.proname = 'upsert_client_360')
+    )
+    select count(*) = 2
+      and bool_and(
+        regexp_count(body, 'from public\.workspace_members wm') = 1
+        and regexp_count(body, 'array_agg\s*\(') = 1
+        and regexp_count(body, 'cardinality\s*\(') = 1
+        and body not like '%select count(*)%'
+        and body not like '%select wm.workspace_id%'
+      )
+    from resolver_definitions
+  ),
+  'workspace resolvers use one aggregate snapshot statement'
+);
+
 create or replace function pg_temp.become_authenticated(user_id uuid)
 returns void
 language plpgsql

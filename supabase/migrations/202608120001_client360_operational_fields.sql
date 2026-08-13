@@ -38,26 +38,23 @@ set search_path = ''
 as $$
 declare
   current_user_id uuid := (select auth.uid());
-  membership_count bigint;
-  selected_workspace_id uuid;
+  workspace_ids uuid[];
 begin
-  select count(*)
-    into membership_count
+  select coalesce(
+    array_agg(wm.workspace_id order by wm.workspace_id),
+    '{}'::uuid[]
+  )
+    into workspace_ids
   from public.workspace_members wm
   where wm.user_id = current_user_id;
 
-  if membership_count <> 1 then
+  if cardinality(workspace_ids) <> 1 then
     raise exception using
       errcode = 'P0001',
       message = 'CRM_WORKSPACE_SELECTION_REQUIRED';
   end if;
 
-  select wm.workspace_id
-    into selected_workspace_id
-  from public.workspace_members wm
-  where wm.user_id = current_user_id;
-
-  return selected_workspace_id;
+  return workspace_ids[1];
 end;
 $$;
 
@@ -122,7 +119,7 @@ as $$
 declare
   v_workspace uuid;
   v_actor uuid := (select auth.uid());
-  v_membership_count bigint;
+  v_workspace_ids uuid[];
   v_client_id uuid;
   v_client_id_text text;
   v_client_payload jsonb;
@@ -201,21 +198,21 @@ begin
   -- rows. A missing or ambiguous membership always fails closed. Keep this
   -- inline so the public RPC does not depend on API-role access to the
   -- private resolver helper.
-  select count(*)
-    into v_membership_count
+  select coalesce(
+    array_agg(wm.workspace_id order by wm.workspace_id),
+    '{}'::uuid[]
+  )
+    into v_workspace_ids
   from public.workspace_members wm
   where wm.user_id = v_actor;
 
-  if v_membership_count <> 1 then
+  if cardinality(v_workspace_ids) <> 1 then
     raise exception using
       errcode = 'P0001',
       message = 'CRM_WORKSPACE_SELECTION_REQUIRED';
   end if;
 
-  select wm.workspace_id
-    into v_workspace
-  from public.workspace_members wm
-  where wm.user_id = v_actor;
+  v_workspace := v_workspace_ids[1];
 
   if not public.has_workspace_role(
     v_workspace,
