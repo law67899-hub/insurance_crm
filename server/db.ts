@@ -1,7 +1,7 @@
 import { eq, and, desc, sql, inArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { 
-  InsertUser, 
+import {
+  InsertUser,
   users,
   clients,
   policies,
@@ -10,10 +10,23 @@ import {
   claimRecords,
   reminders,
   attachments,
-  calendarAuthorizations
+  calendarAuthorizations,
 } from "../drizzle/schema";
-import { ENV } from './_core/env';
-import { Client360UpdateInput, FormalClient, FormalClient360, FormalInteraction, SupabaseAdapterError, SupabaseRestClient } from './_core/supabaseRest';
+import { ENV } from "./_core/env";
+import {
+  Client360UpdateInput,
+  FormalClient,
+  FormalClient360,
+  FormalInteraction,
+  SupabaseAdapterError,
+  SupabaseRestClient,
+} from "./_core/supabaseRest";
+import type { CrmSession } from "./auth/crmSession";
+import {
+  createDemoRepositories,
+  createRepositories,
+  createSupabaseRepositories,
+} from "./repositories/createRepositories";
 import {
   createDemoClaimRecord,
   createDemoClient,
@@ -63,13 +76,37 @@ const getSupabaseClient = () => {
   return _supabase;
 };
 
+/**
+ * New CRM callers must provide the authenticated request session.  The
+ * compatibility functions below keep their historical signatures for legacy
+ * routes, while session-aware calls are routed through the provider-neutral
+ * repositories and therefore cannot use a static Supabase JWT fallback.
+ */
+const getCrmRepositories = (session: CrmSession) =>
+  createRepositories({
+    provider: ENV.dataProvider,
+    session,
+    demoFactory: context =>
+      createDemoRepositories({
+        session: context.session,
+        provider: "demo",
+      }),
+    supabaseFactory: context =>
+      createSupabaseRepositories({
+        session: context.session,
+        provider: "supabase",
+      }),
+  });
+
 const toLegacyClientId = (clientId: number | string) => {
-  if (typeof clientId === "number" && Number.isInteger(clientId)) return clientId;
-  if (typeof clientId === "string" && /^\d+$/.test(clientId)) return Number(clientId);
+  if (typeof clientId === "number" && Number.isInteger(clientId))
+    return clientId;
+  if (typeof clientId === "string" && /^\d+$/.test(clientId))
+    return Number(clientId);
   throw new SupabaseAdapterError(
     "Legacy MySQL records require numeric identifiers",
     "SUPABASE_INVALID_ID",
-    400,
+    400
   );
 };
 
@@ -125,8 +162,8 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       values.role = user.role;
       updateSet.role = user.role;
     } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
+      values.role = "admin";
+      updateSet.role = "admin";
     }
 
     if (!values.lastSignedIn) {
@@ -153,31 +190,45 @@ export async function getUserByOpenId(openId: string) {
     return undefined;
   }
 
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  const result = await db
+    .select()
+    .from(users)
+    .where(eq(users.openId, openId))
+    .limit(1);
 
   return result.length > 0 ? result[0] : undefined;
 }
 
 // ============ 客戶相關查詢 ============
 
-export async function getClientsByUserId(userId: number): Promise<FormalClient[] | typeof clients.$inferSelect[]> {
+export async function getClientsByUserId(
+  userId: number
+): Promise<FormalClient[] | (typeof clients.$inferSelect)[]> {
   if (ENV.dataProvider === "supabase") return getSupabaseClient().listClients();
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoClientsByUserId(userId) : [];
   return db.select().from(clients).where(eq(clients.userId, userId));
 }
 
-export async function getClientById(clientId: number | string): Promise<FormalClient | typeof clients.$inferSelect | undefined> {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().getClient(clientId);
+export async function getClientById(
+  clientId: number | string
+): Promise<FormalClient | typeof clients.$inferSelect | undefined> {
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().getClient(clientId);
   const legacyClientId = toLegacyClientId(clientId);
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoClientById(legacyClientId) : undefined;
-  const result = await db.select().from(clients).where(eq(clients.id, legacyClientId)).limit(1);
+  const result = await db
+    .select()
+    .from(clients)
+    .where(eq(clients.id, legacyClientId))
+    .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
 export async function createClient(data: typeof clients.$inferInsert) {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().createClient(data as Record<string, unknown>);
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().createClient(data as Record<string, unknown>);
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return createDemoClient(data);
@@ -187,8 +238,15 @@ export async function createClient(data: typeof clients.$inferInsert) {
   return result;
 }
 
-export async function updateClient(clientId: number | string, data: Partial<typeof clients.$inferInsert>) {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().updateClient(clientId, data as Record<string, unknown>);
+export async function updateClient(
+  clientId: number | string,
+  data: Partial<typeof clients.$inferInsert>
+) {
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().updateClient(
+      clientId,
+      data as Record<string, unknown>
+    );
   const legacyClientId = toLegacyClientId(clientId);
   const db = await getDb();
   if (!db) {
@@ -199,7 +257,8 @@ export async function updateClient(clientId: number | string, data: Partial<type
 }
 
 export async function deleteClient(clientId: number | string) {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().archiveClient(clientId);
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().archiveClient(clientId);
   const legacyClientId = toLegacyClientId(clientId);
   const db = await getDb();
   if (!db) {
@@ -209,8 +268,17 @@ export async function deleteClient(clientId: number | string) {
   return db.delete(clients).where(eq(clients.id, legacyClientId));
 }
 
-export async function getClient360ById(clientId: number | string): Promise<FormalClient360 | ReturnType<typeof getDemoClient360> | undefined> {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().getClient360(clientId);
+export async function getClient360ById(
+  clientId: number | string,
+  session?: CrmSession
+): Promise<FormalClient360 | ReturnType<typeof getDemoClient360> | undefined> {
+  if (session) {
+    return getCrmRepositories(session).clients.get360(
+      String(clientId)
+    ) as unknown as FormalClient360;
+  }
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().getClient360(clientId);
   const legacyClientId = toLegacyClientId(clientId);
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoClient360(legacyClientId) : undefined;
@@ -219,22 +287,43 @@ export async function getClient360ById(clientId: number | string): Promise<Forma
   return undefined;
 }
 
-export async function updateClient360(clientId: number | string, input: Client360UpdateInput) {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().updateClient360(clientId, input);
+export async function updateClient360(
+  clientId: number | string,
+  input: Client360UpdateInput,
+  session?: CrmSession
+) {
+  if (session) {
+    return getCrmRepositories(session).clients.save360({
+      clientId: String(clientId),
+      payload: input as never,
+    });
+  }
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().updateClient360(clientId, input);
   const legacyClientId = toLegacyClientId(clientId);
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return updateDemoClient360(legacyClientId, input);
     throw new Error("Database not available");
   }
-  throw new Error("Legacy client 360 adapter is not connected to the formal PostgreSQL schema");
+  throw new Error(
+    "Legacy client 360 adapter is not connected to the formal PostgreSQL schema"
+  );
 }
 
 // ============ 客戶互動／拜訪紀錄 ============
 
 export type CreateInteractionInput = {
   clientId: number | string;
-  channel: "visit" | "phone" | "line" | "email" | "video" | "counter" | "web" | "other";
+  channel:
+    | "visit"
+    | "phone"
+    | "line"
+    | "email"
+    | "video"
+    | "counter"
+    | "web"
+    | "other";
   occurredAt: Date;
   subject: string;
   content?: string;
@@ -242,7 +331,13 @@ export type CreateInteractionInput = {
   nextAction?: string;
   nextContactAt?: Date;
   visitDetails?: {
-    locationKind: "advisor_office" | "client_home" | "client_company" | "online" | "public_place" | "other";
+    locationKind:
+      | "advisor_office"
+      | "client_home"
+      | "client_company"
+      | "online"
+      | "public_place"
+      | "other";
     location?: string;
     attendeeNames?: string;
     purpose?: string;
@@ -253,17 +348,52 @@ export type CreateInteractionInput = {
   };
 };
 
-export async function getInteractionsByClientId(clientId: number | string): Promise<FormalInteraction[] | ReturnType<typeof getDemoInteractionsByClientId>> {
-  if (ENV.dataProvider === "supabase") return getSupabaseClient().listInteractions(clientId);
+export async function getInteractionsByClientId(
+  clientId: number | string,
+  session?: CrmSession
+): Promise<
+  FormalInteraction[] | ReturnType<typeof getDemoInteractionsByClientId>
+> {
+  if (session) {
+    return getCrmRepositories(session).interactions.list(
+      String(clientId)
+    ) as never;
+  }
+  if (ENV.dataProvider === "supabase")
+    return getSupabaseClient().listInteractions(clientId);
   const legacyClientId = toLegacyClientId(clientId);
   const db = await getDb();
-  if (!db) return ENV.demoMode ? getDemoInteractionsByClientId(legacyClientId) : [];
+  if (!db)
+    return ENV.demoMode ? getDemoInteractionsByClientId(legacyClientId) : [];
   // The legacy MySQL schema intentionally has no interactions table. Keep this
   // path empty until the formal PostgreSQL adapter is enabled.
   return [];
 }
 
-export async function createInteraction(data: CreateInteractionInput) {
+export async function createInteraction(
+  data: CreateInteractionInput,
+  session?: CrmSession
+) {
+  if (session) {
+    return getCrmRepositories(session).interactions.create({
+      clientId: String(data.clientId),
+      channel: data.channel,
+      occurredAt: data.occurredAt.toISOString(),
+      subject: data.subject,
+      visitDetails: data.visitDetails
+        ? {
+            locationKind: data.visitDetails.locationKind,
+            location: data.visitDetails.location ?? null,
+            attendeeNames: data.visitDetails.attendeeNames ?? null,
+            purpose: data.visitDetails.purpose ?? null,
+            keyNeeds: data.visitDetails.keyNeeds ?? null,
+            recommendation: data.visitDetails.recommendation ?? null,
+            decision: data.visitDetails.decision ?? null,
+            consentConfirmed: data.visitDetails.consentConfirmed,
+          }
+        : undefined,
+    });
+  }
   if (ENV.dataProvider === "supabase") {
     return getSupabaseClient().createInteraction(data);
   }
@@ -296,7 +426,9 @@ export async function createInteraction(data: CreateInteractionInput) {
     }
     throw new Error("Database not available");
   }
-  throw new Error("Legacy interaction adapter is not connected to the formal PostgreSQL schema");
+  throw new Error(
+    "Legacy interaction adapter is not connected to the formal PostgreSQL schema"
+  );
 }
 
 // ============ 保單相關查詢 ============
@@ -310,16 +442,22 @@ export async function getPoliciesByClientId(clientId: number) {
 export async function getPoliciesByUserId(userId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoPoliciesByUserId(userId) : [];
-  const rows = await db.select().from(policies)
+  const rows = await db
+    .select()
+    .from(policies)
     .innerJoin(clients, eq(policies.clientId, clients.id))
     .where(eq(clients.userId, userId));
-  return rows.map((row) => row.policies);
+  return rows.map(row => row.policies);
 }
 
 export async function getPolicyById(policyId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoPolicyById(policyId) : undefined;
-  const result = await db.select().from(policies).where(eq(policies.id, policyId)).limit(1);
+  const result = await db
+    .select()
+    .from(policies)
+    .where(eq(policies.id, policyId))
+    .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
@@ -333,7 +471,10 @@ export async function createPolicy(data: typeof policies.$inferInsert) {
   return result;
 }
 
-export async function updatePolicy(policyId: number, data: Partial<typeof policies.$inferInsert>) {
+export async function updatePolicy(
+  policyId: number,
+  data: Partial<typeof policies.$inferInsert>
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return updateDemoPolicy(policyId, data);
@@ -355,8 +496,11 @@ export async function deletePolicy(policyId: number) {
 
 export async function getFamilyRelationsByClientId(clientId: number) {
   const db = await getDb();
-  if (!db) return ENV.demoMode ? getDemoFamilyRelationsByClientId(clientId) : [];
-  return db.select().from(familyRelations)
+  if (!db)
+    return ENV.demoMode ? getDemoFamilyRelationsByClientId(clientId) : [];
+  return db
+    .select()
+    .from(familyRelations)
     .where(eq(familyRelations.primaryClientId, clientId));
 }
 
@@ -368,7 +512,7 @@ export async function getFamilyRelationsByUserId(userId: number) {
     .select({ id: clients.id })
     .from(clients)
     .where(eq(clients.userId, userId));
-  const clientIds = ownedClients.map((client) => client.id);
+  const clientIds = ownedClients.map(client => client.id);
   if (clientIds.length === 0) return [];
 
   return db
@@ -377,12 +521,14 @@ export async function getFamilyRelationsByUserId(userId: number) {
     .where(
       or(
         inArray(familyRelations.primaryClientId, clientIds),
-        inArray(familyRelations.relatedClientId, clientIds),
-      ),
+        inArray(familyRelations.relatedClientId, clientIds)
+      )
     );
 }
 
-export async function createFamilyRelation(data: typeof familyRelations.$inferInsert) {
+export async function createFamilyRelation(
+  data: typeof familyRelations.$inferInsert
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return createDemoFamilyRelation(data);
@@ -410,13 +556,17 @@ export async function getOrganizationsByUserId(userId: number) {
   return [];
 }
 
-export async function createOrganization(data: Parameters<typeof createDemoOrganization>[0]) {
+export async function createOrganization(
+  data: Parameters<typeof createDemoOrganization>[0]
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return createDemoOrganization(data);
     throw new Error("Database not available");
   }
-  throw new Error("Organization adapter is not connected to the formal PostgreSQL schema");
+  throw new Error(
+    "Organization adapter is not connected to the formal PostgreSQL schema"
+  );
 }
 
 export async function getEnterprisePoliciesByUserId(userId: number) {
@@ -425,13 +575,17 @@ export async function getEnterprisePoliciesByUserId(userId: number) {
   return [];
 }
 
-export async function createEnterprisePolicy(data: Parameters<typeof createDemoEnterprisePolicy>[0]) {
+export async function createEnterprisePolicy(
+  data: Parameters<typeof createDemoEnterprisePolicy>[0]
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return createDemoEnterprisePolicy(data);
     throw new Error("Database not available");
   }
-  throw new Error("Enterprise policy adapter is not connected to the formal PostgreSQL schema");
+  throw new Error(
+    "Enterprise policy adapter is not connected to the formal PostgreSQL schema"
+  );
 }
 
 // ============ 排程相關查詢 ============
@@ -439,7 +593,9 @@ export async function createEnterprisePolicy(data: Parameters<typeof createDemoE
 export async function getSchedulesByUserId(userId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoSchedulesByUserId(userId) : [];
-  return db.select().from(schedules)
+  return db
+    .select()
+    .from(schedules)
     .where(eq(schedules.userId, userId))
     .orderBy(desc(schedules.startTime));
 }
@@ -447,7 +603,9 @@ export async function getSchedulesByUserId(userId: number) {
 export async function getSchedulesByClientId(clientId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoSchedulesByClientId(clientId) : [];
-  return db.select().from(schedules)
+  return db
+    .select()
+    .from(schedules)
     .where(eq(schedules.clientId, clientId))
     .orderBy(desc(schedules.startTime));
 }
@@ -455,7 +613,11 @@ export async function getSchedulesByClientId(clientId: number) {
 export async function getScheduleById(scheduleId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoScheduleById(scheduleId) : undefined;
-  const result = await db.select().from(schedules).where(eq(schedules.id, scheduleId)).limit(1);
+  const result = await db
+    .select()
+    .from(schedules)
+    .where(eq(schedules.id, scheduleId))
+    .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
@@ -468,7 +630,10 @@ export async function createSchedule(data: typeof schedules.$inferInsert) {
   return db.insert(schedules).values(data);
 }
 
-export async function updateSchedule(scheduleId: number, data: Partial<typeof schedules.$inferInsert>) {
+export async function updateSchedule(
+  scheduleId: number,
+  data: Partial<typeof schedules.$inferInsert>
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return updateDemoSchedule(scheduleId, data);
@@ -491,7 +656,9 @@ export async function deleteSchedule(scheduleId: number) {
 export async function getClaimRecordsByClientId(clientId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoClaimRecordsByClientId(clientId) : [];
-  return db.select().from(claimRecords)
+  return db
+    .select()
+    .from(claimRecords)
     .where(eq(claimRecords.clientId, clientId))
     .orderBy(desc(claimRecords.visitDate));
 }
@@ -500,21 +667,37 @@ export async function getClaimRecordsByUserId(userId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoClaimRecordsByUserId(userId) : [];
 
-  const clientRows = await db.select({ id: clients.id }).from(clients).where(eq(clients.userId, userId));
+  const clientRows = await db
+    .select({ id: clients.id })
+    .from(clients)
+    .where(eq(clients.userId, userId));
   if (clientRows.length === 0) return [];
-  return db.select().from(claimRecords)
-    .where(inArray(claimRecords.clientId, clientRows.map((client) => client.id)))
+  return db
+    .select()
+    .from(claimRecords)
+    .where(
+      inArray(
+        claimRecords.clientId,
+        clientRows.map(client => client.id)
+      )
+    )
     .orderBy(desc(claimRecords.visitDate));
 }
 
 export async function getClaimRecordById(recordId: number) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoClaimRecordById(recordId) : undefined;
-  const result = await db.select().from(claimRecords).where(eq(claimRecords.id, recordId)).limit(1);
+  const result = await db
+    .select()
+    .from(claimRecords)
+    .where(eq(claimRecords.id, recordId))
+    .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function createClaimRecord(data: typeof claimRecords.$inferInsert) {
+export async function createClaimRecord(
+  data: typeof claimRecords.$inferInsert
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return createDemoClaimRecord(data);
@@ -523,7 +706,10 @@ export async function createClaimRecord(data: typeof claimRecords.$inferInsert) 
   return db.insert(claimRecords).values(data);
 }
 
-export async function updateClaimRecord(recordId: number, data: Partial<typeof claimRecords.$inferInsert>) {
+export async function updateClaimRecord(
+  recordId: number,
+  data: Partial<typeof claimRecords.$inferInsert>
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return updateDemoClaimRecord(recordId, data);
@@ -543,14 +729,21 @@ export async function deleteClaimRecord(recordId: number) {
 
 // ============ 附件相關查詢 ============
 
-export async function getAttachmentsByEntity(entityType: string, entityId: number) {
+export async function getAttachmentsByEntity(
+  entityType: string,
+  entityId: number
+) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(attachments)
-    .where(and(
-      eq(attachments.entityType, entityType as any),
-      eq(attachments.entityId, entityId)
-    ));
+  return db
+    .select()
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.entityType, entityType as any),
+        eq(attachments.entityId, entityId)
+      )
+    );
 }
 
 export async function createAttachment(data: typeof attachments.$inferInsert) {
@@ -570,16 +763,19 @@ export async function deleteAttachment(attachmentId: number) {
 export async function getRemindersByUserId(userId: number, status?: string) {
   const db = await getDb();
   if (!db) return ENV.demoMode ? getDemoRemindersByUserId(userId, status) : [];
-  
+
   if (status) {
-    return db.select().from(reminders)
-      .where(and(
-        eq(reminders.userId, userId),
-        eq(reminders.status, status as any)
-      ))
+    return db
+      .select()
+      .from(reminders)
+      .where(
+        and(eq(reminders.userId, userId), eq(reminders.status, status as any))
+      )
       .orderBy(desc(reminders.reminderDate));
   }
-  return db.select().from(reminders)
+  return db
+    .select()
+    .from(reminders)
     .where(eq(reminders.userId, userId))
     .orderBy(desc(reminders.reminderDate));
 }
@@ -593,7 +789,10 @@ export async function createReminder(data: typeof reminders.$inferInsert) {
   return db.insert(reminders).values(data);
 }
 
-export async function updateReminder(reminderId: number, data: Partial<typeof reminders.$inferInsert>) {
+export async function updateReminder(
+  reminderId: number,
+  data: Partial<typeof reminders.$inferInsert>
+) {
   const db = await getDb();
   if (!db) {
     if (ENV.demoMode) return updateDemoReminder(reminderId, data);
@@ -604,26 +803,41 @@ export async function updateReminder(reminderId: number, data: Partial<typeof re
 
 // ============ 行事曆授權相關查詢 ============
 
-export async function getCalendarAuthByUserAndProvider(userId: number, provider: string) {
+export async function getCalendarAuthByUserAndProvider(
+  userId: number,
+  provider: string
+) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(calendarAuthorizations)
-    .where(and(
-      eq(calendarAuthorizations.userId, userId),
-      eq(calendarAuthorizations.provider, provider as any)
-    ))
+  const result = await db
+    .select()
+    .from(calendarAuthorizations)
+    .where(
+      and(
+        eq(calendarAuthorizations.userId, userId),
+        eq(calendarAuthorizations.provider, provider as any)
+      )
+    )
     .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function createCalendarAuthorization(data: typeof calendarAuthorizations.$inferInsert) {
+export async function createCalendarAuthorization(
+  data: typeof calendarAuthorizations.$inferInsert
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   return db.insert(calendarAuthorizations).values(data);
 }
 
-export async function updateCalendarAuthorization(authId: number, data: Partial<typeof calendarAuthorizations.$inferInsert>) {
+export async function updateCalendarAuthorization(
+  authId: number,
+  data: Partial<typeof calendarAuthorizations.$inferInsert>
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.update(calendarAuthorizations).set(data).where(eq(calendarAuthorizations.id, authId));
+  return db
+    .update(calendarAuthorizations)
+    .set(data)
+    .where(eq(calendarAuthorizations.id, authId));
 }

@@ -1,6 +1,16 @@
 import { ENV } from "../_core/env";
 import type { CrmSession } from "../auth/crmSession";
 import {
+  createDemoClientRepository,
+  type DemoClientRepositoryOptions,
+} from "./demo/clientRepository";
+import { createDemoInteractionRepository } from "./demo/interactionRepository";
+import {
+  createSupabaseClientRepository,
+  type SupabaseClientRepositoryOptions,
+} from "./supabase/clientRepository";
+import { createSupabaseInteractionRepository } from "./supabase/interactionRepository";
+import {
   type CrmConfiguredProvider,
   type CrmRepositories,
   type CrmRepositoryProvider,
@@ -22,6 +32,52 @@ export type CreateRepositoriesOptions = {
   /** Optional concrete factories are supplied by later repository waves. */
   demoFactory?: RepositoryFactory;
   supabaseFactory?: RepositoryFactory;
+};
+
+export type ConcreteRepositoryDependencies = {
+  fetcher?: typeof fetch;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  fieldEncryptionKey?: string;
+};
+
+export const createDemoRepositories = (context: {
+  session: CrmSession;
+  provider: "demo";
+}) => {
+  const options: DemoClientRepositoryOptions = { session: context.session };
+  const clients = createDemoClientRepository(options);
+  const interactions = createDemoInteractionRepository(options);
+  return {
+    ...context,
+    clients,
+    interactions,
+    clientRepository: clients,
+    interactionRepository: interactions,
+  };
+};
+
+export const createSupabaseRepositories = (
+  context: { session: CrmSession; provider: "supabase" },
+  dependencies: ConcreteRepositoryDependencies = {}
+) => {
+  const options: SupabaseClientRepositoryOptions = {
+    session: context.session,
+    url: dependencies.supabaseUrl ?? ENV.supabaseUrl,
+    anonKey: dependencies.supabaseAnonKey ?? ENV.supabaseAnonKey,
+    fieldEncryptionKey:
+      dependencies.fieldEncryptionKey ?? ENV.crmFieldEncryptionKey,
+    fetcher: dependencies.fetcher,
+  };
+  const clients = createSupabaseClientRepository(options);
+  const interactions = createSupabaseInteractionRepository(options);
+  return {
+    ...context,
+    clients,
+    interactions,
+    clientRepository: clients,
+    interactionRepository: interactions,
+  };
 };
 
 const isOptions = (

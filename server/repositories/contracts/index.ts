@@ -1,4 +1,6 @@
 import type { CrmSession } from "../../auth/crmSession";
+import type { ClientRepository } from "./clientRepository";
+import type { InteractionRepository } from "./interactionRepository";
 
 export type CrmRepositoryProvider = "demo" | "supabase";
 export type CrmConfiguredProvider =
@@ -17,7 +19,13 @@ export type CrmRepositoryContext = {
  * provider/session boundary here lets those repositories share one factory
  * without leaking CrmSession into the shared/browser contracts.
  */
-export type CrmRepositories = CrmRepositoryContext & Record<string, unknown>;
+export type CrmRepositories = CrmRepositoryContext & {
+  clients: ClientRepository;
+  interactions: InteractionRepository;
+  /** Explicit aliases keep the provider boundary readable to later services. */
+  clientRepository: ClientRepository;
+  interactionRepository: InteractionRepository;
+};
 
 export type RepositoryFactory<T extends CrmRepositories = CrmRepositories> = (
   context: CrmRepositoryContext

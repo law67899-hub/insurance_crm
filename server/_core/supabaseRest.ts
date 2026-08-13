@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { ENV } from "./env";
 import { createFieldProtector, type FieldProtector } from "./fieldProtection";
+import {
+  RepositoryError,
+  type RepositoryErrorCode,
+} from "../repositories/contracts/clientRepository";
+import { SupabaseHttpClient } from "../repositories/supabase/http";
+import { protectClient360Fields } from "../repositories/supabase/clientRepository";
+import { client360UpdateSchema } from "@shared/crm";
 
 export type SupabaseRestConfig = {
   url: string;
@@ -475,14 +482,24 @@ export const getSupabaseRestConfig = (): SupabaseRestConfig => {
 
 export class SupabaseRestClient {
   private readonly config: SupabaseRestConfig;
-  private readonly fetcher: FetchLike;
+  private readonly http: SupabaseHttpClient;
 
   constructor(
     config: SupabaseRestConfig = getSupabaseRestConfig(),
     fetcher: FetchLike = globalThis.fetch
   ) {
     this.config = normalizeConfig(config);
-    this.fetcher = fetcher;
+    this.http = new SupabaseHttpClient({
+      session: {
+        userId: "legacy-staging-adapter",
+        workspaceId: this.config.workspaceId,
+        role: "owner",
+        accessToken: this.config.accessToken,
+      },
+      url: this.config.url,
+      anonKey: this.config.anonKey,
+      fetcher,
+    });
   }
 
   private async request<T>(
@@ -490,41 +507,37 @@ export class SupabaseRestClient {
     search: Record<string, string>,
     options: { method?: "GET" | "POST" | "PATCH"; body?: unknown } = {}
   ): Promise<T> {
-    const url = new URL(`${this.config.url}/rest/v1/${table}`);
-    Object.entries(search).forEach(([key, value]) =>
-      url.searchParams.set(key, value)
-    );
-
-    const response = await this.fetcher(url, {
-      method: options.method ?? "GET",
-      headers: {
-        apikey: this.config.anonKey,
-        authorization: `Bearer ${this.config.accessToken}`,
-        accept: "application/json",
-        ...(options.body !== undefined
-          ? {
-              "content-type": "application/json",
-              prefer: "return=representation",
-            }
-          : {}),
-      },
-      ...(options.body !== undefined
-        ? { body: JSON.stringify(options.body) }
-        : {}),
-    });
-
-    if (!response.ok) {
-      // Do not include the upstream response body: PostgREST errors can echo
-      // sensitive query values and should not reach application logs/UI.
-      throw new SupabaseAdapterError(
-        `Supabase request failed (${response.status})`,
-        "SUPABASE_REQUEST_FAILED",
-        response.status
-      );
+    try {
+      return await this.http.request<T>(table, {
+        method: options.method,
+        body: options.body,
+        search,
+      });
+    } catch (error) {
+      if (error instanceof RepositoryError) {
+        const status =
+          error.status ??
+          (error.code === ("AUTH_REQUIRED" satisfies RepositoryErrorCode)
+            ? 401
+            : error.code === ("ROLE_FORBIDDEN" satisfies RepositoryErrorCode)
+              ? 403
+              : error.code === ("NOT_FOUND" satisfies RepositoryErrorCode)
+                ? 404
+                : error.code ===
+                    ("VERSION_CONFLICT" satisfies RepositoryErrorCode)
+                  ? 409
+                  : error.code ===
+                      ("VALIDATION_ERROR" satisfies RepositoryErrorCode)
+                    ? 422
+                    : 503);
+        throw new SupabaseAdapterError(
+          `Supabase request failed (${status})`,
+          "SUPABASE_REQUEST_FAILED",
+          status
+        );
+      }
+      throw error;
     }
-
-    if (response.status === 204) return [] as T;
-    return (await response.json()) as T;
   }
 
   private assertUuid(value: string | number): string {
@@ -928,260 +941,159 @@ export class SupabaseRestClient {
     input: Client360UpdateInput
   ): Promise<FormalClient360 | undefined> {
     const id = this.assertUuid(clientId);
+    const current = await this.getClient(id);
+    if (!current) return undefined;
     const clientInput = input.client ?? {};
-    const clientBody: Record<string, unknown> = {};
-    const assign = (key: string, value: unknown) => {
-      if (value !== undefined) clientBody[key] = value;
+    const payload = {
+      client: {
+        name: String(clientInput.name ?? current.name).trim(),
+        ...(clientInput.gender !== undefined
+          ? { gender: clientInput.gender }
+          : {}),
+        ...(clientInput.birthDate !== undefined
+          ? { birthDate: dateOnly(clientInput.birthDate) }
+          : {}),
+        ...(clientInput.idNumber !== undefined
+          ? { identityNumber: clientInput.idNumber }
+          : {}),
+        ...(clientInput.phone !== undefined
+          ? { mobilePhone: clientInput.phone }
+          : {}),
+        ...(clientInput.homePhone !== undefined
+          ? { homePhone: clientInput.homePhone }
+          : {}),
+        ...(clientInput.companyPhone !== undefined
+          ? { companyPhone: clientInput.companyPhone }
+          : {}),
+        ...(clientInput.companyExtension !== undefined
+          ? { companyExtension: clientInput.companyExtension }
+          : {}),
+        ...(clientInput.email !== undefined
+          ? { email: clientInput.email }
+          : {}),
+        ...(clientInput.education !== undefined
+          ? { education: clientInput.education }
+          : {}),
+        ...(clientInput.occupation !== undefined
+          ? { occupationName: clientInput.occupation }
+          : {}),
+        ...(clientInput.occupationGrade !== undefined
+          ? { occupationGrade: clientInput.occupationGrade }
+          : {}),
+        ...(clientInput.company !== undefined
+          ? { employerName: clientInput.company }
+          : {}),
+        ...(clientInput.maritalStatus !== undefined
+          ? { maritalStatus: clientInput.maritalStatus }
+          : {}),
+        ...(clientInput.jobTitle !== undefined
+          ? { jobTitle: clientInput.jobTitle }
+          : {}),
+        ...(clientInput.jobContent !== undefined
+          ? { jobContent: clientInput.jobContent }
+          : {}),
+        ...(clientInput.militaryStatus !== undefined
+          ? { militaryStatus: clientInput.militaryStatus }
+          : {}),
+        ...(clientInput.notes !== undefined
+          ? { notes: clientInput.notes }
+          : {}),
+      },
+      ...(input.financialProfile
+        ? {
+            financialProfile: {
+              ...(input.financialProfile.annualWorkIncome !== undefined
+                ? {
+                    annualWorkIncome: String(
+                      input.financialProfile.annualWorkIncome
+                    ),
+                  }
+                : {}),
+              ...(input.financialProfile.annualOtherIncome !== undefined
+                ? {
+                    annualOtherIncome: String(
+                      input.financialProfile.annualOtherIncome
+                    ),
+                  }
+                : {}),
+              ...(input.financialProfile.householdAnnualIncome !== undefined
+                ? {
+                    householdAnnualIncome: String(
+                      input.financialProfile.householdAnnualIncome
+                    ),
+                  }
+                : {}),
+              ...(input.financialProfile.householdTotalAssets !== undefined
+                ? {
+                    householdTotalAssets: String(
+                      input.financialProfile.householdTotalAssets
+                    ),
+                  }
+                : {}),
+              ...(input.financialProfile.bankingSummary !== undefined
+                ? { bankingSummary: input.financialProfile.bankingSummary }
+                : {}),
+            },
+          }
+        : {}),
+      addresses: (input.addresses ?? []).map(address => ({
+        id: address.id,
+        type: address.addressType ?? "other",
+        postalCode: address.postalCode ?? null,
+        city: address.city ?? null,
+        district: address.district ?? null,
+        addressLine: address.addressLine ?? "••••",
+        isPrimary: address.isPrimary ?? false,
+      })),
+      assets: (input.assets ?? []).map(asset => ({
+        id: asset.id,
+        assetKind: asset.assetKind ?? "financial",
+        assetType: asset.assetType ?? "other",
+        assetName: asset.assetName ?? null,
+        institutionName: asset.institutionName ?? null,
+        estimatedValue: String(asset.estimatedValue ?? 0),
+        ownershipShare: String(asset.ownershipShare ?? 100),
+        address: asset.address ?? null,
+        loanAmount:
+          asset.loanAmount === undefined ? null : String(asset.loanAmount),
+        loanInstitution: asset.loanInstitutionName ?? null,
+        loanInterestRate:
+          asset.loanInterestRate === undefined
+            ? null
+            : String(asset.loanInterestRate),
+        loanTermMonths: asset.loanTermMonths ?? null,
+        monthlyPayment:
+          asset.monthlyPayment === undefined
+            ? null
+            : String(asset.monthlyPayment),
+        currency: "TWD" as const,
+        valuationDate: asset.valuationDate ?? null,
+        notes: asset.notes ?? null,
+      })),
     };
-    assign(
-      "full_name",
-      clientInput.name === undefined
-        ? undefined
-        : String(clientInput.name).trim()
-    );
-    assign("gender", clientInput.gender);
-    assign(
-      "birth_date",
-      clientInput.birthDate === undefined
-        ? undefined
-        : dateOnly(clientInput.birthDate)
-    );
-    assign("mobile_phone", clientInput.phone);
-    assign("home_phone", clientInput.homePhone);
-    assign("company_phone", clientInput.companyPhone);
-    assign("company_extension", clientInput.companyExtension);
-    assign("fax", clientInput.fax);
-    assign("email", clientInput.email);
-    assign("education", clientInput.education);
-    assign("occupation_category", clientInput.occupation);
-    assign("occupation_grade", clientInput.occupationGrade);
-    assign("employer_name", clientInput.company);
-    assign("marital_status", clientInput.maritalStatus);
-    assign("job_title", clientInput.jobTitle);
-    assign("job_content", clientInput.jobContent);
-    assign("military_status", clientInput.militaryStatus);
-    assign("notes", clientInput.notes);
-    if (clientInput.idNumber !== undefined) {
-      if (
-        clientInput.idNumber === null ||
-        !String(clientInput.idNumber).trim()
-      ) {
-        clientBody.identity_ciphertext = null;
-        clientBody.identity_hash = null;
-      } else {
-        const protector = this.fieldProtector();
-        clientBody.identity_ciphertext = protector.encrypt(
-          String(clientInput.idNumber).trim()
-        );
-        clientBody.identity_hash = protector.hash(
-          String(clientInput.idNumber).trim()
-        );
-      }
+    const parsed = client360UpdateSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new SupabaseAdapterError(
+        "CRM client 360 payload is invalid",
+        "SUPABASE_WRITE_BLOCKED",
+        422
+      );
     }
-    if (Object.keys(clientBody).length) {
-      await this.request(
-        "clients",
-        {
-          id: `eq.${id}`,
-          workspace_id: `eq.${this.config.workspaceId}`,
-          deleted_at: "is.null",
+    const encrypted = protectClient360Fields(
+      parsed.data,
+      this.fieldProtector()
+    );
+    await this.request(
+      "rpc/upsert_client_360",
+      {},
+      {
+        method: "POST",
+        body: {
+          p_payload: { ...encrypted, clientId: id },
+          p_expected_updated_at: null,
         },
-        { method: "PATCH", body: clientBody }
-      );
-    }
-
-    if (input.financialProfile) {
-      const financial = input.financialProfile;
-      const financialBody: Record<string, unknown> = {
-        workspace_id: this.config.workspaceId,
-        client_id: id,
-      };
-      const financialMap: Record<string, string> = {
-        annualWorkIncome: "annual_work_income",
-        annualOtherIncome: "annual_other_income",
-        financialAssetsTotal: "financial_assets_total",
-        stockValue: "stock_value",
-        timeDepositValue: "time_deposit_value",
-        realEstateTotal: "real_estate_total",
-        personalTotalAssets: "personal_total_assets",
-        householdAnnualIncome: "household_annual_income",
-        householdTotalAssets: "household_total_assets",
-        householdIncomeBand: "household_income_band",
-        personalIncomeBand: "personal_income_band",
-        mortgageAmount: "mortgage_amount",
-        housingStatus: "housing_status",
-        monthlyInvestmentBand: "monthly_investment_band",
-        riskProfile: "risk_profile",
-        riskProfileExpiresOn: "risk_profile_expires_on",
-        vipTier: "vip_tier",
-        relationshipLevel: "relationship_level",
-        economicRating: "economic_rating",
-      };
-      Object.entries(financialMap).forEach(([source, target]) => {
-        const value = financial[source as keyof typeof financial];
-        if (value !== undefined) financialBody[target] = value;
-      });
-      if (financial.bankingSummary !== undefined) {
-        if (
-          financial.bankingSummary === null ||
-          !String(financial.bankingSummary).trim()
-        ) {
-          financialBody.banking_summary_ciphertext = null;
-          financialBody.banking_summary_hash = null;
-        } else {
-          const protector = this.fieldProtector();
-          const value = String(financial.bankingSummary).trim();
-          financialBody.banking_summary_ciphertext = protector.encrypt(value);
-          financialBody.banking_summary_hash = protector.hash(value);
-        }
       }
-      const existing = await this.request<Array<{ client_id: string }>>(
-        "client_financial_profiles",
-        {
-          select: "client_id",
-          workspace_id: `eq.${this.config.workspaceId}`,
-          client_id: `eq.${id}`,
-          limit: "1",
-        }
-      );
-      if (existing[0]) {
-        delete financialBody.workspace_id;
-        delete financialBody.client_id;
-        await this.request(
-          "client_financial_profiles",
-          {
-            workspace_id: `eq.${this.config.workspaceId}`,
-            client_id: `eq.${id}`,
-          },
-          { method: "PATCH", body: financialBody }
-        );
-      } else {
-        await this.request(
-          "client_financial_profiles",
-          {},
-          { method: "POST", body: financialBody }
-        );
-      }
-    }
-
-    if (input.addresses) {
-      for (const address of input.addresses) {
-        const body = {
-          workspace_id: this.config.workspaceId,
-          client_id: id,
-          address_type: address.addressType ?? "other",
-          postal_code: address.postalCode ?? null,
-          city: address.city ?? null,
-          district: address.district ?? null,
-          address_line: address.addressLine ?? null,
-          is_primary: address.isPrimary ?? false,
-        };
-        if (address.id && isUuid(address.id)) {
-          const {
-            workspace_id: _workspaceId,
-            client_id: _clientId,
-            ...patchBody
-          } = body;
-          await this.request(
-            "client_addresses",
-            {
-              id: `eq.${address.id}`,
-              workspace_id: `eq.${this.config.workspaceId}`,
-              client_id: `eq.${id}`,
-            },
-            { method: "PATCH", body: patchBody }
-          );
-        } else {
-          await this.request("client_addresses", {}, { method: "POST", body });
-        }
-      }
-    }
-
-    if (input.assets) {
-      const protector = input.assets.some(asset =>
-        [
-          asset.institutionName,
-          asset.address,
-          asset.loanInstitutionName,
-          asset.notes,
-        ].some(
-          value =>
-            value !== undefined && value !== null && String(value).trim() !== ""
-        )
-      )
-        ? this.fieldProtector()
-        : null;
-      const protectedValue = (value: string | null | undefined) => {
-        if (value === undefined) return {};
-        if (value === null || !String(value).trim())
-          return { ciphertext: null, hash: null };
-        const text = String(value).trim();
-        return {
-          ciphertext: protector?.encrypt(text) ?? null,
-          hash: protector?.hash(text) ?? null,
-        };
-      };
-      for (const asset of input.assets) {
-        const institution = protectedValue(asset.institutionName);
-        const address = protectedValue(asset.address);
-        const loanInstitution = protectedValue(asset.loanInstitutionName);
-        const notes = protectedValue(asset.notes);
-        const body: Record<string, unknown> = {
-          workspace_id: this.config.workspaceId,
-          client_id: id,
-          asset_kind: asset.assetKind ?? "financial",
-          asset_type: asset.assetType ?? "other",
-          asset_name: asset.assetName ?? null,
-          estimated_value: asset.estimatedValue ?? 0,
-          ownership_share: asset.ownershipShare ?? 100,
-          loan_amount: asset.loanAmount ?? null,
-          loan_interest_rate: asset.loanInterestRate ?? null,
-          loan_term_months: asset.loanTermMonths ?? null,
-          monthly_payment: asset.monthlyPayment ?? null,
-          currency: asset.currency ?? "TWD",
-          valuation_date: asset.valuationDate ?? null,
-        };
-        if ("ciphertext" in institution) {
-          body.institution_name_ciphertext = institution.ciphertext;
-          body.institution_name_hash = institution.hash;
-        }
-        if ("ciphertext" in address) {
-          body.address_ciphertext = address.ciphertext;
-          body.address_hash = address.hash;
-        }
-        if ("ciphertext" in loanInstitution) {
-          body.loan_institution_ciphertext = loanInstitution.ciphertext;
-          body.loan_institution_hash = loanInstitution.hash;
-        }
-        if ("ciphertext" in notes) {
-          body.notes_ciphertext = notes.ciphertext;
-          body.notes_hash = notes.hash;
-        }
-        if (asset.id && isUuid(asset.id)) {
-          const {
-            workspace_id: _workspaceId,
-            client_id: _clientId,
-            ...patchBody
-          } = body;
-          await this.request(
-            "client_financial_assets",
-            {
-              id: `eq.${asset.id}`,
-              workspace_id: `eq.${this.config.workspaceId}`,
-              client_id: `eq.${id}`,
-              deleted_at: "is.null",
-            },
-            { method: "PATCH", body: patchBody }
-          );
-        } else {
-          await this.request(
-            "client_financial_assets",
-            {},
-            { method: "POST", body }
-          );
-        }
-      }
-    }
+    );
     return this.getClient360(id);
   }
 
