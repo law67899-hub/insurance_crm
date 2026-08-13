@@ -12,12 +12,26 @@ end;
 $$;
 
 select pg_temp.assert_true(
-  not has_function_privilege('anon', 'public.rls_auto_enable()', 'EXECUTE'),
+  coalesce(
+    not has_function_privilege(
+      'anon',
+      to_regprocedure('public.rls_auto_enable()'),
+      'EXECUTE'
+    ),
+    true
+  ),
   'anon must not execute the RLS event trigger function'
 );
 
 select pg_temp.assert_true(
-  not has_function_privilege('authenticated', 'public.rls_auto_enable()', 'EXECUTE'),
+  coalesce(
+    not has_function_privilege(
+      'authenticated',
+      to_regprocedure('public.rls_auto_enable()'),
+      'EXECUTE'
+    ),
+    true
+  ),
   'authenticated must not execute the RLS event trigger function'
 );
 

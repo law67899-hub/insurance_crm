@@ -58,6 +58,14 @@ const advisorPrivateBoundariesTest = await readFile(
   "supabase/tests/0008_advisor_private_rpc_boundaries_test.sql",
   "utf8"
 );
+const client360Operational = await readFile(
+  "supabase/migrations/202608120001_client360_operational_fields.sql",
+  "utf8"
+);
+const client360OperationalTest = await readFile(
+  "supabase/tests/0009_client360_operational_test.sql",
+  "utf8"
+);
 const demo = await readFile("supabase/demo-seed.sql", "utf8");
 
 const failures = [];
@@ -74,6 +82,7 @@ const expectedMigrationOrder = [
   "202608030001_client_360_secure_write_rpcs.sql",
   "20260808093712_advisor_security_hardening.sql",
   "20260808094628_advisor_private_rpc_boundaries.sql",
+  "202608120001_client360_operational_fields.sql",
 ];
 
 if (
@@ -139,7 +148,11 @@ for (const unsafePattern of [
   /Channel Access Token\s*[:=]/i,
   /Channel Secret\s*[:=]/i,
 ]) {
-  if (unsafePattern.test(`${initial}\n${rls}\n${hardening}\n${enterprise}\n${client360}\n${demo}`)) {
+  if (
+    unsafePattern.test(
+      `${initial}\n${rls}\n${hardening}\n${enterprise}\n${client360}\n${demo}`
+    )
+  ) {
     failures.push(`secret-like value matched ${unsafePattern}`);
   }
 }
@@ -175,6 +188,42 @@ for (const requiredPattern of [
 }
 
 for (const requiredPattern of [
+  /alter table public\.clients[\s\S]*alter column client_code drop not null/,
+  /add column household_totals_as_of date/,
+  /create or replace function private\.current_workspace_id\(\)/,
+  /CRM_WORKSPACE_SELECTION_REQUIRED/,
+  /create or replace function public\.upsert_client_360\(/,
+  /security invoker/,
+  /CRM_PLAINTEXT_PROTECTED_FIELD/,
+  /CRM_INVALID_ENVELOPE/,
+  /CRM_INVALID_HMAC/,
+  /CRM_CONFLICT/,
+  /CRM_NOT_FOUND/,
+  /personal_total_assets/,
+  /revoke all on function public\.upsert_client_360\(jsonb, timestamptz\) from public, anon/,
+  /grant execute on function public\.upsert_client_360\(jsonb, timestamptz\) to authenticated/,
+]) {
+  if (!requiredPattern.test(client360Operational)) {
+    failures.push(
+      `Client 360 operational migration missing ${requiredPattern}`
+    );
+  }
+}
+
+for (const requiredPattern of [
+  /pg_temp\.assert_true/,
+  /set local role authenticated/,
+  /CRM_FORBIDDEN/,
+  /cross-workspace client is hidden/,
+  /CLIENT 360 OPERATIONAL MATRIX PASSED/,
+  /rollback;/i,
+]) {
+  if (!requiredPattern.test(client360OperationalTest)) {
+    failures.push(`Client 360 operational test missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
   /alter table public\.clients[\s\S]*add column job_title text/,
   /create table public\.client_financial_assets/,
   /create type public\.client_asset_kind/,
@@ -199,7 +248,9 @@ for (const requiredPattern of [
   /revoke all on function public\.create_visit_interaction/,
 ]) {
   if (!requiredPattern.test(secureWrite)) {
-    failures.push(`secure client 360 write migration missing ${requiredPattern}`);
+    failures.push(
+      `secure client 360 write migration missing ${requiredPattern}`
+    );
   }
 }
 
@@ -216,6 +267,7 @@ for (const requiredPattern of [
 
 for (const requiredPattern of [
   /alter extension citext set schema extensions/,
+  /to_regprocedure\('public\.rls_auto_enable\(\)'\)/,
   /revoke all on function public\.rls_auto_enable\(\) from public, anon, authenticated/,
   /anonymous identities cannot create workspaces/,
   /revoke all on function public\.create_owned_workspace\(text\) from public, anon/,
@@ -227,6 +279,7 @@ for (const requiredPattern of [
 
 for (const requiredPattern of [
   /anon must not execute the RLS event trigger function/,
+  /coalesce\(\s*not has_function_privilege/,
   /authenticated must not execute the RLS event trigger function/,
   /citext must not remain in the exposed public schema/,
   /anonymous identity created a workspace/,
@@ -246,7 +299,9 @@ for (const requiredPattern of [
   /revoke all on schema private from public, anon/,
 ]) {
   if (!requiredPattern.test(advisorPrivateBoundaries)) {
-    failures.push(`Advisor private boundary migration missing ${requiredPattern}`);
+    failures.push(
+      `Advisor private boundary migration missing ${requiredPattern}`
+    );
   }
 }
 
@@ -360,7 +415,9 @@ for (const requiredPattern of [
   /validate constraint client_contacts_client_same_workspace/,
 ]) {
   if (!requiredPattern.test(constraintValidation)) {
-    failures.push(`enterprise/source constraint validation missing ${requiredPattern}`);
+    failures.push(
+      `enterprise/source constraint validation missing ${requiredPattern}`
+    );
   }
 }
 

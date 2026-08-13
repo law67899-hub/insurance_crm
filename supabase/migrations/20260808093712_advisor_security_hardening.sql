@@ -6,7 +6,15 @@ alter extension citext set schema extensions;
 
 -- This function is invoked only by its DDL event trigger. API roles never need
 -- direct EXECUTE and the default PUBLIC grant is excessive for a definer.
-revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+-- Historical/staging catalogs may contain it, while fresh installs do not;
+-- guard the revoke so this migration remains reproducible in both states.
+do $$
+begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke all on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end;
+$$;
 
 -- Workspace bootstrap is intentionally SECURITY DEFINER to solve the first-
 -- membership RLS cycle. It remains available only to authenticated users and
