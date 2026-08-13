@@ -190,7 +190,12 @@ for (const requiredPattern of [
 for (const requiredPattern of [
   /alter table public\.clients[\s\S]*alter column client_code drop not null/,
   /add column household_totals_as_of date/,
+  /add column address_ciphertext text/,
+  /add column address_hash text/,
+  /client_addresses_plaintext_address_line_forbidden/,
+  /addressLine/,
   /create or replace function private\.current_workspace_id\(\)/,
+  /revoke all on function private\.current_workspace_id\(\) from public, anon, authenticated/,
   /CRM_WORKSPACE_SELECTION_REQUIRED/,
   /create or replace function public\.upsert_client_360\(/,
   /security invoker/,
@@ -210,10 +215,29 @@ for (const requiredPattern of [
   }
 }
 
+if (
+  /grant execute on function private\.current_workspace_id\(\) to authenticated/.test(
+    client360Operational
+  )
+) {
+  failures.push(
+    "Client 360 operational migration must not grant authenticated direct access to private.current_workspace_id()"
+  );
+}
+
 for (const requiredPattern of [
   /pg_temp\.assert_true/,
   /set local role authenticated/,
   /CRM_FORBIDDEN/,
+  /authenticated cannot invoke private workspace resolver directly/,
+  /encrypted address is persisted without plaintext/,
+  /camelCase plaintext address alias is rejected/,
+  /snake_case plaintext address alias is rejected/,
+  /zero memberships fail closed/,
+  /multiple memberships fail closed/,
+  /optimistic timestamp conflict is rejected/,
+  /cross-workspace address ID is rejected/,
+  /cross-workspace asset ID is rejected/,
   /cross-workspace client is hidden/,
   /CLIENT 360 OPERATIONAL MATRIX PASSED/,
   /rollback;/i,

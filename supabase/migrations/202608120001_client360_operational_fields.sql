@@ -10,6 +10,21 @@ alter table public.clients
 alter table public.client_financial_profiles
   add column household_totals_as_of date;
 
+alter table public.client_addresses
+  add column address_ciphertext text,
+  add column address_hash text,
+  add constraint client_addresses_address_ciphertext_envelope check (
+    address_ciphertext is null
+    or address_ciphertext ~ '^enc:v[0-9]+:'
+  ),
+  add constraint client_addresses_address_hash_keyed check (
+    address_hash is null
+    or address_hash ~ '^hmac:v[0-9]+:[A-Za-z0-9_-]{32,}$'
+  ),
+  add constraint client_addresses_plaintext_address_line_forbidden check (
+    address_line is null
+  ) not valid;
+
 -- ---------------------------------------------------------------------------
 -- 1. Private helpers used by the security-invoker write boundary.
 -- ---------------------------------------------------------------------------
@@ -87,9 +102,8 @@ begin
 end;
 $$;
 
-revoke all on function private.current_workspace_id() from public, anon;
+revoke all on function private.current_workspace_id() from public, anon, authenticated;
 revoke all on function private.jsonb_contains_key(jsonb, text[]) from public, anon;
-grant execute on function private.current_workspace_id() to authenticated;
 grant execute on function private.jsonb_contains_key(jsonb, text[]) to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -108,6 +122,7 @@ as $$
 declare
   v_workspace uuid;
   v_actor uuid := (select auth.uid());
+  v_membership_count bigint;
   v_client_id uuid;
   v_client_id_text text;
   v_client_payload jsonb;
@@ -179,13 +194,28 @@ declare
   v_postal_code text;
   v_city text;
   v_district text;
-  v_address_line text;
   v_is_primary boolean;
   v_valid_from date;
 begin
   -- Resolve and authorize the one current workspace before touching payload
-  -- rows. A missing or ambiguous membership always fails closed.
-  v_workspace := private.current_workspace_id();
+  -- rows. A missing or ambiguous membership always fails closed. Keep this
+  -- inline so the public RPC does not depend on API-role access to the
+  -- private resolver helper.
+  select count(*)
+    into v_membership_count
+  from public.workspace_members wm
+  where wm.user_id = v_actor;
+
+  if v_membership_count <> 1 then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CRM_WORKSPACE_SELECTION_REQUIRED';
+  end if;
+
+  select wm.workspace_id
+    into v_workspace
+  from public.workspace_members wm
+  where wm.user_id = v_actor;
 
   if not public.has_workspace_role(
     v_workspace,
@@ -203,7 +233,7 @@ begin
     array[
       'identityNumber', 'identity_number',
       'bankingSummary', 'banking_summary',
-      'address',
+      'address', 'addressLine', 'address_line',
       'institutionName', 'institution_name',
       'loanInstitution', 'loan_institution', 'loanInstitutionName'
     ]
@@ -388,6 +418,31 @@ begin
     end if;
     if v_notes_hash is not null
       and v_notes_hash !~ '^hmac:v[0-9]+:[A-Za-z0-9_-]{32,}$' then
+      raise exception using errcode = '22023', message = 'CRM_INVALID_HMAC';
+    end if;
+  end loop;
+
+  for v_item in
+    select value from jsonb_array_elements(v_addresses_payload)
+  loop
+    if jsonb_typeof(v_item) <> 'object' then
+      raise exception using errcode = '22023', message = 'CRM_INVALID_PAYLOAD';
+    end if;
+
+    v_address_ciphertext := coalesce(
+      v_item ->> 'addressCiphertext',
+      v_item ->> 'address_ciphertext'
+    );
+    v_address_hash := coalesce(
+      v_item ->> 'addressHash',
+      v_item ->> 'address_hash'
+    );
+    if v_address_ciphertext is not null
+      and v_address_ciphertext !~ '^enc:v[0-9]+:' then
+      raise exception using errcode = '22023', message = 'CRM_INVALID_ENVELOPE';
+    end if;
+    if v_address_hash is not null
+      and v_address_hash !~ '^hmac:v[0-9]+:[A-Za-z0-9_-]{32,}$' then
       raise exception using errcode = '22023', message = 'CRM_INVALID_HMAC';
     end if;
   end loop;
@@ -701,10 +756,14 @@ begin
       v_postal_code := case when v_item ? 'postalCode' then v_item ->> 'postalCode' else v_item ->> 'postal_code' end;
       v_city := case when v_item ? 'city' then v_item ->> 'city' end;
       v_district := case when v_item ? 'district' then v_item ->> 'district' end;
-      v_address_line := coalesce(v_item ->> 'addressLine', v_item ->> 'address_line');
-      if nullif(btrim(coalesce(v_address_line, '')), '') is null then
-        raise exception using errcode = '22023', message = 'CRM_INVALID_PAYLOAD';
-      end if;
+      v_address_ciphertext := coalesce(
+        v_item ->> 'addressCiphertext',
+        v_item ->> 'address_ciphertext'
+      );
+      v_address_hash := coalesce(
+        v_item ->> 'addressHash',
+        v_item ->> 'address_hash'
+      );
       begin
         v_is_primary := coalesce((v_item ->> 'isPrimary')::boolean, (v_item ->> 'is_primary')::boolean, false);
         v_valid_from := coalesce((v_item ->> 'validFrom')::date, (v_item ->> 'valid_from')::date, current_date);
@@ -719,6 +778,8 @@ begin
         postal_code,
         city,
         district,
+        address_ciphertext,
+        address_hash,
         address_line,
         is_primary,
         valid_from
@@ -729,7 +790,9 @@ begin
         v_postal_code,
         v_city,
         v_district,
-        v_address_line,
+        v_address_ciphertext,
+        v_address_hash,
+        null,
         v_is_primary,
         v_valid_from
       );
