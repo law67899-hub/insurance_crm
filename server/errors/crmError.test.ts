@@ -33,4 +33,13 @@ describe("CRM errors", () => {
     expect(error.message).toBe("CRM_ERROR");
     expect(error.message).not.toContain("secret");
   });
+
+  it.each(["constructor", "toString"])(
+    "does not treat inherited property %s as a repository code",
+    code => {
+      const error = mapRepositoryError({ code });
+      expect(error.code).toBe("INTERNAL_SERVER_ERROR");
+      expect(error.message).toBe("CRM_ERROR");
+    }
+  );
 });

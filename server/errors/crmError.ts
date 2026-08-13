@@ -12,6 +12,9 @@ export const repositoryErrorCodeMap = {
 type RepositoryErrorCode = keyof typeof repositoryErrorCodeMap;
 type MappedTrpcCode = (typeof repositoryErrorCodeMap)[RepositoryErrorCode];
 
+const hasRepositoryErrorCode = (value: string): value is RepositoryErrorCode =>
+  Object.prototype.hasOwnProperty.call(repositoryErrorCodeMap, value);
+
 const isMappedTrpcCode = (value: string): value is MappedTrpcCode =>
   value === "UNAUTHORIZED" ||
   value === "FORBIDDEN" ||
@@ -36,7 +39,7 @@ export type RepositoryError = {
 export function mapRepositoryError(error: RepositoryError): TRPCError {
   const sourceCode = error.code;
   const mappedCode =
-    sourceCode && sourceCode in repositoryErrorCodeMap
+    sourceCode && hasRepositoryErrorCode(sourceCode)
       ? repositoryErrorCodeMap[sourceCode as RepositoryErrorCode]
       : "INTERNAL_SERVER_ERROR";
   return new TRPCError({
@@ -49,7 +52,7 @@ export function mapRepositoryError(error: RepositoryError): TRPCError {
 export function crmError(
   code: RepositoryErrorCode | MappedTrpcCode | "INTERNAL_SERVER_ERROR" | string
 ): TRPCError {
-  if (code in repositoryErrorCodeMap) {
+  if (hasRepositoryErrorCode(code)) {
     return mapRepositoryError({ code });
   }
   const mappedCode = isMappedTrpcCode(code)
