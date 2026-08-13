@@ -27,4 +27,44 @@ describe("Client360Form contact fields", () => {
     expect(markup).toContain("職業類別／職級（台灣職業分類表）");
     expect(markup).not.toContain("職業職級</label>");
   });
+
+  it("renders the maintainable Client 360 section order without mojibake", () => {
+    const markup = renderToStaticMarkup(
+      <Client360Form
+        initialData={{
+          client: { name: "合成客戶" },
+          financialProfile: {},
+          addresses: [],
+          assets: [],
+        }}
+        onSubmit={async () => undefined}
+        onCancel={() => undefined}
+      />
+    );
+
+    const sections = [
+      'data-client360-section="basic"',
+      'data-client360-section="addresses"',
+      'data-client360-section="occupation"',
+      'data-client360-section="financial"',
+      'data-client360-section="assets"',
+      'data-client360-section="notes"',
+    ];
+
+    sections.forEach(section => expect(markup).toContain(section));
+    sections.slice(1).forEach((section, index) => {
+      expect(markup.indexOf(sections[index])).toBeLessThan(
+        markup.indexOf(section)
+      );
+    });
+
+    [
+      "基本資料",
+      "地址",
+      "經歷／學歷",
+      "財務狀況",
+      "資產與貸款明細",
+      "備註",
+    ].forEach(label => expect(markup).toContain(label));
+  });
 });

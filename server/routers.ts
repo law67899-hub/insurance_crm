@@ -26,6 +26,16 @@ export const appRouter = router({
     }),
   }),
 
+  /** Safe formal CRM session projection; never returns an access token. */
+  crmSession: publicProcedure.query(({ ctx }) => {
+    if (!ctx.crmSession) return null;
+    return {
+      userId: ctx.crmSession.userId,
+      workspaceId: ctx.crmSession.workspaceId,
+      role: ctx.crmSession.role,
+    } as const;
+  }),
+
   // ============ 摰Ｘ蝞∠? ============
   clients: clientsRouter,
   client360: client360Router,

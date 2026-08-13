@@ -25,12 +25,19 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { Check, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown } from "lucide-react";
 import {
   OCCUPATION_CLASSIFICATIONS,
   type OccupationClassification,
 } from "@/data/occupationClassifications";
 import { formatRocDate, parseBirthDate } from "./client360Date";
+import { ClientAddressEditor, type AddressRow } from "./ClientAddressEditor";
+import { ClientAssetEditor, type AssetRow } from "./ClientAssetEditor";
+import {
+  ClientFinancialSection,
+  type FinancialDerivedTotals,
+  type FinancialFieldState,
+} from "./ClientFinancialSection";
 
 type Client360FormProps = {
   initialData: any;
@@ -44,7 +51,7 @@ const asDate = (value: unknown) =>
 const asNumber = (value: unknown) =>
   value === null || value === undefined || value === "" ? "" : String(value);
 
-const emptyAsset = () => ({
+const emptyAsset = (): AssetRow => ({
   assetKind: "financial",
   assetType: "stock",
   assetName: "",
@@ -62,7 +69,7 @@ const emptyAsset = () => ({
   notes: "",
 });
 
-const emptyAddress = () => ({
+const emptyAddress = (): AddressRow => ({
   addressType: "residential",
   postalCode: "",
   city: "",
@@ -92,10 +99,14 @@ export default function Client360Form({
     fax: initialClient.fax ?? "",
     email: initialClient.email ?? "",
     education: initialClient.education ?? "",
+    occupationCode: initialClient.occupationCode ?? "",
     occupation: initialClient.occupation ?? initialClient.occupationName ?? "",
     occupationGrade: initialClient.occupationGrade ?? "",
     company: initialClient.company ?? initialClient.employerName ?? "",
-    maritalStatus: initialClient.maritalStatus ?? "",
+    maritalStatus:
+      initialClient.maritalStatus === "single"
+        ? "unmarried"
+        : (initialClient.maritalStatus ?? ""),
     jobTitle: initialClient.jobTitle ?? "",
     jobContent: initialClient.jobContent ?? "",
     militaryStatus: initialClient.militaryStatus ?? "",
@@ -121,43 +132,47 @@ export default function Client360Form({
     vipTier: initialFinancial.vipTier ?? "",
     relationshipLevel: initialFinancial.relationshipLevel ?? "",
     economicRating: asNumber(initialFinancial.economicRating),
-    bankingSummary: "",
+    bankingSummary: initialFinancial.bankingSummary ?? "",
   });
-  const [addresses, setAddresses] = useState<any[]>(
+  const [addresses, setAddresses] = useState<AddressRow[]>(
     (initialData?.addresses?.length
       ? initialData.addresses
       : [emptyAddress()]
-    ).map((address: any) => ({
-      id: address.id,
-      addressType: address.addressType ?? address.type ?? "residential",
-      postalCode: address.postalCode ?? "",
-      city: address.city ?? "",
-      district: address.district ?? "",
-      addressLine: address.addressLine ?? "",
-      isPrimary: Boolean(address.isPrimary),
-    }))
+    ).map(
+      (address: any): AddressRow => ({
+        id: address.id,
+        addressType: address.addressType ?? address.type ?? "residential",
+        postalCode: address.postalCode ?? "",
+        city: address.city ?? "",
+        district: address.district ?? "",
+        addressLine: address.addressLine ?? "",
+        isPrimary: Boolean(address.isPrimary),
+      })
+    )
   );
-  const [assets, setAssets] = useState<any[]>(
-    (initialData?.assets ?? []).map((asset: any) => ({
-      ...emptyAsset(),
-      id: asset.id,
-      assetKind: asset.assetKind ?? "financial",
-      assetType: asset.assetType ?? "other",
-      assetName: asset.assetName ?? "",
-      institutionName: asset.institutionName ?? "",
-      address: asset.address ?? "",
-      estimatedValue: asNumber(asset.estimatedValue),
-      ownershipShare: asNumber(asset.ownershipShare || 100),
-      loanAmount: asNumber(asset.loanAmount),
-      loanInstitutionName:
-        asset.loanInstitutionName ?? asset.loanInstitution ?? "",
-      loanInterestRate: asNumber(asset.loanInterestRate),
-      loanTermMonths: asNumber(asset.loanTermMonths),
-      monthlyPayment: asNumber(asset.monthlyPayment),
-      currency: asset.currency ?? "TWD",
-      valuationDate: asDate(asset.valuationDate),
-      notes: asset.notes ?? "",
-    }))
+  const [assets, setAssets] = useState<AssetRow[]>(
+    (initialData?.assets ?? []).map(
+      (asset: any): AssetRow => ({
+        ...emptyAsset(),
+        id: asset.id,
+        assetKind: asset.assetKind ?? "financial",
+        assetType: asset.assetType ?? "other",
+        assetName: asset.assetName ?? "",
+        institutionName: asset.institutionName ?? "",
+        address: asset.address ?? "",
+        estimatedValue: asNumber(asset.estimatedValue),
+        ownershipShare: asNumber(asset.ownershipShare || 100),
+        loanAmount: asNumber(asset.loanAmount),
+        loanInstitutionName:
+          asset.loanInstitutionName ?? asset.loanInstitution ?? "",
+        loanInterestRate: asNumber(asset.loanInterestRate),
+        loanTermMonths: asNumber(asset.loanTermMonths),
+        monthlyPayment: asNumber(asset.monthlyPayment),
+        currency: asset.currency ?? "TWD",
+        valuationDate: asDate(asset.valuationDate),
+        notes: asset.notes ?? "",
+      })
+    )
   );
 
   const normalizedBirthDate = parseBirthDate(birthDateInput);
@@ -174,9 +189,10 @@ export default function Client360Form({
     return value >= 0 ? value : null;
   }, [normalizedBirthDate]);
 
-  const selectedOccupation = OCCUPATION_CLASSIFICATIONS.find(
-    item =>
-      item.name === client.occupation && item.grade === client.occupationGrade
+  const selectedOccupation = OCCUPATION_CLASSIFICATIONS.find(item =>
+    client.occupationCode
+      ? item.code === client.occupationCode
+      : item.name === client.occupation && item.grade === client.occupationGrade
   );
   const occupationTriggerLabel = selectedOccupation
     ? `${selectedOccupation.majorCategory}／${selectedOccupation.name}（職級 ${selectedOccupation.grade}）`
@@ -186,6 +202,7 @@ export default function Client360Form({
   const selectOccupation = (option: OccupationClassification) => {
     setClient(current => ({
       ...current,
+      occupationCode: option.code,
       occupation: option.name,
       occupationGrade: option.grade,
     }));
@@ -194,16 +211,57 @@ export default function Client360Form({
 
   const updateClient = (key: string, value: string) =>
     setClient(current => ({ ...current, [key]: value }));
-  const updateFinancial = (key: string, value: string) =>
+  const updateFinancial = (key: keyof FinancialFieldState, value: string) =>
     setFinancialProfile(current => ({ ...current, [key]: value }));
-  const updateAddress = (index: number, key: string, value: string | boolean) =>
+  const updateAddress = (
+    index: number,
+    key: keyof AddressRow,
+    value: string | boolean
+  ) =>
     setAddresses(current =>
       current.map((item, i) => (i === index ? { ...item, [key]: value } : item))
     );
-  const updateAsset = (index: number, key: string, value: string) =>
+  const updateAsset = (index: number, key: keyof AssetRow, value: string) =>
     setAssets(current =>
       current.map((item, i) => (i === index ? { ...item, [key]: value } : item))
     );
+
+  const derivedTotals = useMemo<FinancialDerivedTotals>(() => {
+    const valueOf = (asset: AssetRow) => {
+      const estimated = Number(asset.estimatedValue || 0);
+      const share = Number(asset.ownershipShare || 100);
+      return Number.isFinite(estimated) && Number.isFinite(share)
+        ? (estimated * share) / 100
+        : 0;
+    };
+    const sum = (values: number[]) =>
+      values.reduce((total, value) => total + value, 0);
+    const financialAssetsTotal = sum(
+      assets.filter(asset => asset.assetKind === "financial").map(valueOf)
+    );
+    const realEstateTotal = sum(
+      assets.filter(asset => asset.assetKind === "real_estate").map(valueOf)
+    );
+    const stockValue = sum(
+      assets.filter(asset => asset.assetType === "stock").map(valueOf)
+    );
+    const timeDepositValue = sum(
+      assets.filter(asset => asset.assetType === "time_deposit").map(valueOf)
+    );
+    const mortgageAmount = sum(
+      assets.map(asset => Number(asset.loanAmount || 0)).filter(Number.isFinite)
+    );
+    const money = (value: number) => value.toFixed(2);
+
+    return {
+      financialAssetsTotal: money(financialAssetsTotal),
+      realEstateTotal: money(realEstateTotal),
+      personalTotalAssets: money(financialAssetsTotal + realEstateTotal),
+      stockValue: money(stockValue),
+      timeDepositValue: money(timeDepositValue),
+      mortgageAmount: money(mortgageAmount),
+    };
+  }, [assets]);
 
   const numeric = (value: string) => (value === "" ? null : Number(value));
   const submit = async (event: React.FormEvent) => {
@@ -245,7 +303,10 @@ export default function Client360Form({
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <section className="space-y-4 rounded-2xl border bg-card/60 p-5">
+      <section
+        data-client360-section="basic"
+        className="space-y-4 rounded-2xl border bg-card/60 p-5"
+      >
         <div>
           <h3 className="font-semibold">基本資料</h3>
           <p className="text-sm text-muted-foreground">
@@ -340,7 +401,23 @@ export default function Client360Form({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-2xl border bg-card/60 p-5">
+      <ClientAddressEditor
+        addresses={addresses}
+        onAdd={() => setAddresses(current => [...current, emptyAddress()])}
+        onUpdate={updateAddress}
+        onRemove={index =>
+          setAddresses(current =>
+            current.length > 1
+              ? current.filter((_, itemIndex) => itemIndex !== index)
+              : current
+          )
+        }
+      />
+
+      <section
+        data-client360-section="occupation"
+        className="space-y-4 rounded-2xl border bg-card/60 p-5"
+      >
         <div>
           <h3 className="font-semibold">經歷／學歷</h3>
           <p className="text-sm text-muted-foreground">
@@ -475,382 +552,29 @@ export default function Client360Form({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-2xl border bg-card/60 p-5">
-        <div>
-          <h3 className="font-semibold">財務狀況</h3>
-          <p className="text-sm text-muted-foreground">
-            金額以新台幣記錄；總額由資產明細重新計算。
-          </p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          {(
-            [
-              ["annualWorkIncome", "工作年收入"],
-              ["annualOtherIncome", "其他年收入"],
-              ["stockValue", "股票"],
-              ["timeDepositValue", "定存"],
-              ["householdAnnualIncome", "家庭年收入"],
-              ["householdTotalAssets", "家庭總資產"],
-              ["mortgageAmount", "主要貸款"],
-            ] as const
-          ).map(([key, label]) => (
-            <div className="space-y-2" key={key}>
-              <Label>{label}</Label>
-              <Input
-                type="number"
-                min="0"
-                value={financialProfile[key]}
-                onChange={e => updateFinancial(key, e.target.value)}
-              />
-            </div>
-          ))}
-          <div className="space-y-2">
-            <Label>婚姻</Label>
-            <Select
-              value={client.maritalStatus}
-              onValueChange={value => updateClient("maritalStatus", value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="選擇婚姻狀態" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="married">已婚</SelectItem>
-                <SelectItem value="single">未婚</SelectItem>
-                <SelectItem value="divorced">離婚</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>居住狀態</Label>
-            <Input
-              value={financialProfile.housingStatus}
-              onChange={e => updateFinancial("housingStatus", e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>往來銀行（儲存時加密）</Label>
-            <Input
-              value={financialProfile.bankingSummary}
-              onChange={e => updateFinancial("bankingSummary", e.target.value)}
-              placeholder="可填多家銀行"
-            />
-          </div>
-        </div>
-      </section>
+      <ClientFinancialSection
+        financialProfile={financialProfile}
+        derivedTotals={derivedTotals}
+        maritalStatus={client.maritalStatus}
+        onFinancialChange={updateFinancial}
+        onMaritalChange={value => updateClient("maritalStatus", value)}
+      />
 
-      <section className="space-y-4 rounded-2xl border bg-card/60 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="font-semibold">地址</h3>
-            <p className="text-sm text-muted-foreground">
-              可分開記錄住家、公司、帳單與其他地址。
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setAddresses(current => [...current, emptyAddress()])
-            }
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            新增地址
-          </Button>
-        </div>
-        <div className="space-y-4">
-          {addresses.map((address, index) => (
-            <div
-              key={address.id ?? index}
-              className="grid gap-3 rounded-xl border p-4 md:grid-cols-6"
-            >
-              <div className="space-y-2">
-                <Label>類型</Label>
-                <Select
-                  value={address.addressType}
-                  onValueChange={value =>
-                    updateAddress(index, "addressType", value)
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="residential">住家</SelectItem>
-                    <SelectItem value="company">公司</SelectItem>
-                    <SelectItem value="billing">帳單</SelectItem>
-                    <SelectItem value="other">其他</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>郵遞區號</Label>
-                <Input
-                  value={address.postalCode}
-                  onChange={e =>
-                    updateAddress(index, "postalCode", e.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>縣市</Label>
-                <Input
-                  value={address.city}
-                  onChange={e => updateAddress(index, "city", e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>區／鄉鎮</Label>
-                <Input
-                  value={address.district}
-                  onChange={e =>
-                    updateAddress(index, "district", e.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <Label>地址</Label>
-                <Input
-                  value={address.addressLine}
-                  onChange={e =>
-                    updateAddress(index, "addressLine", e.target.value)
-                  }
-                />
-              </div>
-              <div className="flex justify-end md:col-span-6">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    setAddresses(current =>
-                      current.length > 1
-                        ? current.filter((_, i) => i !== index)
-                        : current
-                    )
-                  }
-                >
-                  <Trash2 className="mr-1 h-4 w-4" />
-                  移除
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      <ClientAssetEditor
+        assets={assets}
+        onAdd={() => setAssets(current => [...current, emptyAsset()])}
+        onUpdate={updateAsset}
+        onRemove={index =>
+          setAssets(current =>
+            current.filter((_, itemIndex) => itemIndex !== index)
+          )
+        }
+      />
 
-      <section className="space-y-4 rounded-2xl border bg-card/60 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="font-semibold">金融資產／房屋土地</h3>
-            <p className="text-sm text-muted-foreground">
-              資產地址、貸款金額、銀行、利率與期數均可逐筆記錄。
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setAssets(current => [...current, emptyAsset()])}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            新增資產
-          </Button>
-        </div>
-        {assets.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            尚未建立資產明細，請按「新增資產」。
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {assets.map((asset, index) => (
-              <div
-                key={asset.id ?? index}
-                className="space-y-4 rounded-xl border p-4"
-              >
-                <div className="grid gap-3 md:grid-cols-4">
-                  <div className="space-y-2">
-                    <Label>資產類別</Label>
-                    <Select
-                      value={asset.assetKind}
-                      onValueChange={value =>
-                        updateAsset(index, "assetKind", value)
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="financial">金融資產</SelectItem>
-                        <SelectItem value="real_estate">不動產</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>資產類型</Label>
-                    <Select
-                      value={asset.assetType}
-                      onValueChange={value =>
-                        updateAsset(index, "assetType", value)
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(asset.assetKind === "real_estate"
-                          ? [
-                              ["house", "房屋"],
-                              ["land", "土地"],
-                              ["parking", "車位"],
-                              ["other", "其他"],
-                            ]
-                          : [
-                              ["stock", "股票"],
-                              ["time_deposit", "定存"],
-                              ["fund", "基金"],
-                              ["bond", "債券"],
-                              ["cash", "現金"],
-                              ["other", "其他"],
-                            ]
-                        ).map(([value, label]) => (
-                          <SelectItem key={value} value={value}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>資產名稱</Label>
-                    <Input
-                      value={asset.assetName}
-                      onChange={e =>
-                        updateAsset(index, "assetName", e.target.value)
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="grid gap-3 md:grid-cols-4">
-                  <div className="space-y-2">
-                    <Label>估值（元）</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      value={asset.estimatedValue}
-                      onChange={e =>
-                        updateAsset(index, "estimatedValue", e.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>持有比例（%）</Label>
-                    <Input
-                      type="number"
-                      min="0.01"
-                      max="100"
-                      value={asset.ownershipShare}
-                      onChange={e =>
-                        updateAsset(index, "ownershipShare", e.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>
-                      {asset.assetKind === "real_estate"
-                        ? "地址（儲存時加密）"
-                        : "金融機構（儲存時加密）"}
-                    </Label>
-                    <Input
-                      value={
-                        asset.assetKind === "real_estate"
-                          ? asset.address
-                          : asset.institutionName
-                      }
-                      onChange={e =>
-                        updateAsset(
-                          index,
-                          asset.assetKind === "real_estate"
-                            ? "address"
-                            : "institutionName",
-                          e.target.value
-                        )
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="grid gap-3 md:grid-cols-4">
-                  <div className="space-y-2">
-                    <Label>貸款金額</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      value={asset.loanAmount}
-                      onChange={e =>
-                        updateAsset(index, "loanAmount", e.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>貸款機構</Label>
-                    <Input
-                      value={asset.loanInstitutionName}
-                      onChange={e =>
-                        updateAsset(
-                          index,
-                          "loanInstitutionName",
-                          e.target.value
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>利率（%）</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      value={asset.loanInterestRate}
-                      onChange={e =>
-                        updateAsset(index, "loanInterestRate", e.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>貸款年期（月）</Label>
-                    <Input
-                      type="number"
-                      min="1"
-                      value={asset.loanTermMonths}
-                      onChange={e =>
-                        updateAsset(index, "loanTermMonths", e.target.value)
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setAssets(current =>
-                        current.filter((_, i) => i !== index)
-                      )
-                    }
-                  >
-                    <Trash2 className="mr-1 h-4 w-4" />
-                    移除資產
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-2 rounded-2xl border bg-card/60 p-5">
+      <section
+        data-client360-section="notes"
+        className="space-y-2 rounded-2xl border bg-card/60 p-5"
+      >
         <Label>備註</Label>
         <Textarea
           value={client.notes}

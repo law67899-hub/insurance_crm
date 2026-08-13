@@ -44,14 +44,24 @@ const normalizeClient = (input: UnknownRecord): UnknownRecord => {
     jobTitle: asNullableText(client.jobTitle),
     jobContent: asNullableText(client.jobContent),
     militaryStatus: asNullableText(client.militaryStatus),
-    maritalStatus: asNullableText(client.maritalStatus),
+    maritalStatus:
+      asNullableText(client.maritalStatus) === "single"
+        ? "unmarried"
+        : asNullableText(client.maritalStatus),
     notes: asNullableText(client.notes),
   };
   return normalized;
 };
 
 export function toClient360Form(profile: UnknownRecord = {}) {
-  const client = profile.client ?? profile;
+  const sourceClient = profile.client ?? profile;
+  const client = {
+    ...sourceClient,
+    maritalStatus:
+      sourceClient.maritalStatus === "single"
+        ? "unmarried"
+        : sourceClient.maritalStatus,
+  };
   const birthDateIso = parseBirthDate(client.birthDate);
   return {
     client,
@@ -68,6 +78,18 @@ export function toClient360Payload(input: UnknownRecord): Client360Update {
   const financial = input.financialProfile ?? {};
   const addresses = Array.isArray(input.addresses)
     ? input.addresses
+        .map((address: UnknownRecord) => {
+          const value = String(address.addressLine ?? "").trim();
+          if (
+            address.protected === true ||
+            address.isProtected === true ||
+            (value.length > 0 && /^[•*…]+$/.test(value))
+          ) {
+            throw new Error("CRM_PROTECTED_ADDRESS_REENTRY_REQUIRED");
+          }
+          return address;
+        })
+        .filter(address => String(address.addressLine ?? "").trim().length > 0)
         .map((address: UnknownRecord) => ({
           id: address.id,
           type: address.type ?? address.addressType ?? "residential",
@@ -77,7 +99,6 @@ export function toClient360Payload(input: UnknownRecord): Client360Update {
           addressLine: asNullableText(address.addressLine) ?? "",
           isPrimary: Boolean(address.isPrimary),
         }))
-        .filter(address => address.addressLine)
     : [];
   const assets = Array.isArray(input.assets)
     ? input.assets.map((asset: UnknownRecord) => ({
@@ -105,17 +126,34 @@ export function toClient360Payload(input: UnknownRecord): Client360Update {
       }))
     : [];
 
+  const financialProfile = input.financialProfile
+    ? Object.fromEntries(
+        [
+          "annualWorkIncome",
+          "annualOtherIncome",
+          "householdAnnualIncome",
+          "householdTotalAssets",
+          "householdTotalsAsOf",
+          "bankingSummary",
+        ].flatMap(key =>
+          Object.prototype.hasOwnProperty.call(financial, key)
+            ? [
+                [
+                  key,
+                  key === "householdTotalsAsOf" || key === "bankingSummary"
+                    ? asNullableText(financial[key])
+                    : asMoney(financial[key]),
+                ],
+              ]
+            : []
+        )
+      )
+    : undefined;
+
   return {
     expectedUpdatedAt: input.expectedUpdatedAt,
     client,
-    financialProfile: {
-      annualWorkIncome: asMoney(financial.annualWorkIncome),
-      annualOtherIncome: asMoney(financial.annualOtherIncome),
-      householdAnnualIncome: asMoney(financial.householdAnnualIncome),
-      householdTotalAssets: asMoney(financial.householdTotalAssets),
-      householdTotalsAsOf: asNullableText(financial.householdTotalsAsOf),
-      bankingSummary: asNullableText(financial.bankingSummary),
-    },
+    ...(financialProfile ? { financialProfile } : {}),
     addresses,
     assets,
   } as Client360Update;

@@ -279,7 +279,8 @@ export const buildDemoClientFromUpdate = (
       id,
       clientCode: previous.client.clientCode,
       updatedAt: now,
-      identityNumber: null,
+      identityNumber:
+        payload.client.identityNumber ?? previous.client.identityNumber,
     },
     addresses: payload.addresses.map(address => ({
       id:
@@ -313,7 +314,7 @@ export const buildDemoClientFromUpdate = (
               payload.financialProfile.householdTotalAssets ?? null,
             householdTotalsAsOf:
               payload.financialProfile.householdTotalsAsOf ?? null,
-            bankingSummary: null,
+            bankingSummary: payload.financialProfile.bankingSummary ?? null,
             riskProfile: null,
           }
         : null,

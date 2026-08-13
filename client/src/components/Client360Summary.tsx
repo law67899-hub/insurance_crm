@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/card";
 import { formatRocDate } from "./client360Date";
 
-type Client360SummaryProps = { profile: any; onEdit: () => void };
+type Client360SummaryProps = { profile: any; onEdit?: () => void };
 
 const text = (value: unknown) =>
   value === null || value === undefined || value === ""
@@ -64,7 +64,12 @@ export default function Client360Summary({
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Button type="button" onClick={onEdit}>
+        <Button
+          type="button"
+          onClick={onEdit}
+          disabled={!onEdit}
+          className={!onEdit ? "hidden" : undefined}
+        >
           編輯客戶 360
         </Button>
       </div>

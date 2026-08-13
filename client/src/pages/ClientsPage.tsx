@@ -13,17 +13,26 @@ import {
 import { Input } from "@/components/ui/input";
 import Client360Form from "@/components/Client360Form";
 import { toClient360Payload } from "@/features/client360/client360ViewModel";
+import { getNextClientCursor } from "@/features/clients/clientListPagination";
 
 export default function ClientsPage() {
   const [, setLocation] = useLocation();
   const [searchTerm, setSearchTerm] = useState("");
   const [showForm, setShowForm] = useState(false);
   const utils = trpc.useUtils();
-  const clientsQuery = trpc.clients.list.useQuery(undefined);
+  const clientsQuery = trpc.clients.list.useInfiniteQuery(
+    { limit: 25, search: searchTerm },
+    {
+      getNextPageParam: getNextClientCursor,
+    }
+  );
   const createMutation = trpc.clients.create.useMutation();
   const archiveMutation = trpc.clients.archive.useMutation();
+  const crmSessionQuery = trpc.crmSession.useQuery();
+  const canWrite = crmSessionQuery.data?.role === "owner";
+  const [mutationError, setMutationError] = useState<string | null>(null);
 
-  const clients = clientsQuery.data ?? [];
+  const clients = clientsQuery.data?.pages.flatMap(page => page.items) ?? [];
   const filteredClients = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase("zh-TW");
     if (!query) return clients;
@@ -35,18 +44,45 @@ export default function ClientsPage() {
   }, [clients, searchTerm]);
 
   const handleCreate = async (data: Record<string, unknown>) => {
-    await createMutation.mutateAsync(toClient360Payload(data));
-    setShowForm(false);
-    await utils.clients.list.invalidate();
+    if (!canWrite) return setMutationError("目前為唯讀角色，無法新增保戶。");
+    try {
+      await createMutation.mutateAsync(toClient360Payload(data));
+      setShowForm(false);
+      setMutationError(null);
+      await utils.clients.list.invalidate();
+    } catch (error) {
+      const code = (error as { data?: { code?: string } }).data?.code;
+      const requiresAddressReentry =
+        error instanceof Error &&
+        error.message === "CRM_PROTECTED_ADDRESS_REENTRY_REQUIRED";
+      setMutationError(
+        requiresAddressReentry
+          ? "受保護地址無法直接覆寫，請重新輸入地址，或移除該地址後再儲存。"
+          : code === "CONFLICT"
+            ? "資料版本已更新，請重新載入後再試。"
+            : "新增保戶失敗，請檢查欄位後再試。"
+      );
+    }
   };
 
   const handleArchive = async (client: (typeof clients)[number]) => {
     if (!window.confirm(`確定要封存「${client.name}」嗎？`)) return;
-    await archiveMutation.mutateAsync({
-      clientId: client.id,
-      expectedUpdatedAt: client.updatedAt,
-    });
-    await utils.clients.list.invalidate();
+    if (!canWrite) return setMutationError("目前為唯讀角色，無法封存保戶。");
+    try {
+      await archiveMutation.mutateAsync({
+        clientId: client.id,
+        expectedUpdatedAt: client.updatedAt,
+      });
+      setMutationError(null);
+      await utils.clients.list.invalidate();
+    } catch (error) {
+      const code = (error as { data?: { code?: string } }).data?.code;
+      setMutationError(
+        code === "CONFLICT"
+          ? "資料版本已更新，請重新載入後再試。"
+          : "封存保戶失敗，請稍後再試。"
+      );
+    }
   };
 
   if (clientsQuery.isLoading) {
@@ -78,11 +114,23 @@ export default function ClientsPage() {
             從正式 CRM 工作區讀取，點選客戶即可查看完整 360 資料。
           </p>
         </div>
-        <Button onClick={() => setShowForm(value => !value)} className="gap-2">
+        <Button
+          onClick={() => setShowForm(value => !value)}
+          className="gap-2"
+          disabled={!canWrite}
+        >
           <Plus className="h-4 w-4" />
           新增客戶
         </Button>
       </header>
+      {mutationError ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          {mutationError}
+        </p>
+      ) : null}
 
       {showForm && (
         <Card>
@@ -134,6 +182,19 @@ export default function ClientsPage() {
         </CardContent>
       </Card>
 
+      {clientsQuery.hasNextPage && (
+        <div className="flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void clientsQuery.fetchNextPage()}
+            disabled={clientsQuery.isFetchingNextPage}
+          >
+            {clientsQuery.isFetchingNextPage ? "載入中…" : "載入更多保戶"}
+          </Button>
+        </div>
+      )}
+
       <div className="grid gap-3">
         {filteredClients.length > 0 ? (
           filteredClients.map(client => (
@@ -166,6 +227,7 @@ export default function ClientsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={!canWrite || archiveMutation.isPending}
                   onClick={event => {
                     event.stopPropagation();
                     void handleArchive(client);

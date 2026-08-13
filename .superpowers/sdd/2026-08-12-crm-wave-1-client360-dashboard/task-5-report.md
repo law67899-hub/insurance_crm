@@ -77,13 +77,89 @@ The existing npm warning about `node-linker` is environmental and does not chang
 
 Browser visual verification was not performed by this worker; it remains a controller/reviewer responsibility.
 
+## Fix round 1 — formal auth, fidelity and UX hardening
+
+The independent Task 5 review found one Critical formal-auth gap and several Important data-flow and UX gaps. This fix round closes them locally without connecting to staging.
+
+### RED / GREEN evidence
+
+- **A — browser formal authentication:** RED tests began with the missing `crmAuth` module and header/session behavior. GREEN now covers no-token headers, exact request token forwarding, validated sign-in persistence, invalid refresh clearing and logout clearing (`client/src/lib/crmAuth.test.ts`, 4 tests). Browser code contains no `SUPABASE_AUTH_JWT` or static JWT fallback.
+- **B — formal demo persistence:** RED proved separate formal repository constructions lost writes. GREEN now proves save, interaction and archive visibility across separate constructions and workspace isolation (`server/repositories/formalDemoStore.test.ts`, 2 tests).
+- **C — field fidelity:** RED covered occupation code loss, unsupported `single`, banking-summary clearing and protected-address mask submission. GREEN preserves occupation code/name/grade, emits `unmarried`, preserves banking summary, rejects protected masks, omits an untouched empty address placeholder and renders derived totals read-only (`client360ViewModel.test.ts`, `Client360Form.test.tsx`).
+- **D — pagination / interaction:** RED covered missing cursor propagation and incomplete interaction cross-field rules. GREEN preserves `{ items, nextCursor }`, passes only the opaque cursor to the next tRPC request, requires consent/details for visits and rejects visit details for non-visits (`clientListPagination.test.ts`, `client360.contract.test.ts`).
+- **E — permission / legacy compatibility:** owner-only controls and inline mutation errors are present. RED additionally proved the reusable numeric-client compatibility module was absent; GREEN filters formal UUIDs out of all five legacy write selectors and renders a compatibility notice (`legacyNumericClients.test.ts`, 2 tests).
+- **F — maintainability / information architecture:** RED form SSR evidence showed the planned section markers/order were absent. GREEN uses `ClientOverview`, `ClientAddressEditor`, `ClientFinancialSection` and `ClientAssetEditor`, ordered basic identity/contact → addresses → occupation/employment → finance → assets → notes.
+
+### Fix-round files
+
+New client modules:
+
+- `client/src/lib/crmAuth.ts`
+- `client/src/lib/crmAuth.test.ts`
+- `client/src/components/CrmSessionGate.tsx`
+- `client/src/components/ClientOverview.tsx`
+- `client/src/components/ClientAddressEditor.tsx`
+- `client/src/components/ClientFinancialSection.tsx`
+- `client/src/components/ClientAssetEditor.tsx`
+- `client/src/components/LegacyNumericClientNotice.tsx`
+- `client/src/features/clients/clientListPagination.ts`
+- `client/src/features/clients/clientListPagination.test.ts`
+- `client/src/features/clients/legacyNumericClients.ts`
+- `client/src/features/clients/legacyNumericClients.test.ts`
+
+Modified client integration:
+
+- `client/src/main.tsx`
+- `client/src/components/DashboardLayout.tsx`
+- `client/src/components/Client360Form.tsx`
+- `client/src/components/Client360Form.test.tsx`
+- `client/src/components/Client360Summary.tsx`
+- `client/src/components/ClientInteractionPanel.tsx`
+- `client/src/features/client360/client360ViewModel.ts`
+- `client/src/features/client360/client360ViewModel.test.ts`
+- `client/src/pages/ClientsPage.tsx`
+- `client/src/pages/ClientDetailPage.tsx`
+- `client/src/pages/Home.tsx`
+- `client/src/pages/ClaimRecordsPage.tsx`
+- `client/src/pages/HouseholdsPage.tsx`
+- `client/src/pages/OrganizationsPage.tsx`
+- `client/src/pages/PoliciesPage.tsx`
+- `client/src/pages/SchedulesPage.tsx`
+
+Modified server/shared integration:
+
+- `shared/crm/client360.ts`
+- `server/contracts/client360.contract.test.ts`
+- `server/repositories/createRepositories.ts`
+- `server/repositories/demo/store.ts`
+- `server/repositories/formalDemoStore.test.ts`
+- `server/routers.ts`
+- `server/routers/clientsRouter.ts`
+
+### Final fix-round verification
+
+- Full regression: **21 test files / 89 tests PASS**.
+- `npm.cmd run check`: PASS.
+- `npm.cmd run schema:validate`: PASS (27 tables; RLS baseline and synthetic seed confirmed).
+- `npm.cmd run build`: PASS.
+- Changed-file Prettier: PASS.
+- `git diff --check`: PASS.
+- Legacy inline client/client360/interaction router marker scan: 0 hits.
+- Browser static JWT scan: 0 hits.
+- UTF-8 scan of changed user-facing files: no replacement/control characters or mojibake markers introduced.
+
+Build emitted the existing local-only warnings for unset Analytics placeholders, npm `node-linker`, and a roughly 946 kB frontend bundle. These are not functional failures and remain deployment/performance follow-up gates.
+
 ## Remaining assumptions / follow-up
 
 - Household tree and policy-group behavior remain intentionally deferred to Tasks 6+.
 - Legacy numeric-only pages remain on their existing APIs; their guards fail closed for formal UUID client IDs until those modules receive formal adapters.
-- `clients.list` returns the formal repository item array to preserve existing page consumers; pagination metadata remains owned by the repository contract.
+- `clients.list` now returns `{ items, nextCursor }`; the client list exposes an explicit “載入更多保戶” action using the opaque cursor.
+- Formal browser login requires `VITE_SUPABASE_URL` and the public `VITE_SUPABASE_ANON_KEY` at runtime. No secret/service-role token belongs in the browser.
+- Browser visual QA and remote staging verification remain controller-owned later gates; neither was run in this fix round.
 
 ## Commit
 
 Commit: `feat: complete formal client 360 workflow`
 
+Fix round commit subject: `fix: harden formal client workflow` (the controller records the resulting SHA in the SDD ledger immediately after commit).

@@ -42,11 +42,13 @@ export type ConcreteRepositoryDependencies = {
   fieldEncryptionKey?: string;
 };
 
-export const createDemoRepositories = (context: {
-  session: CrmSession;
-  provider: "demo";
-}) => {
-  const store = createDemoRepositoryStore();
+export const createDemoRepositories = (
+  context: {
+    session: CrmSession;
+    provider: "demo";
+  },
+  store = createDemoRepositoryStore()
+) => {
   const options: DemoClientRepositoryOptions = {
     session: context.session,
     store,
@@ -63,6 +65,25 @@ export const createDemoRepositories = (context: {
     clientRepository: clients,
     interactionRepository: interactions,
   };
+};
+
+const formalDemoStores = new Map<
+  string,
+  ReturnType<typeof createDemoRepositoryStore>
+>();
+
+/**
+ * Formal demo composition owns one in-process store per workspace. Request
+ * repositories remain newly constructed, while their synthetic writes persist
+ * for the lifetime of this server process.
+ */
+export const createFormalDemoRepositories = (session: CrmSession) => {
+  let store = formalDemoStores.get(session.workspaceId);
+  if (!store) {
+    store = createDemoRepositoryStore();
+    formalDemoStores.set(session.workspaceId, store);
+  }
+  return createDemoRepositories({ session, provider: "demo" }, store);
 };
 
 export const createSupabaseRepositories = (
@@ -93,8 +114,7 @@ export const createFormalRepositories = (session: CrmSession) =>
   createRepositories({
     provider: ENV.dataProvider,
     session,
-    demoFactory: context =>
-      createDemoRepositories({ session: context.session, provider: "demo" }),
+    demoFactory: context => createFormalDemoRepositories(context.session),
     supabaseFactory: context =>
       createSupabaseRepositories({
         session: context.session,

@@ -1,6 +1,12 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useLocation } from "wouter";
 import {
   Users,
@@ -17,8 +23,11 @@ export default function Home() {
   const [, setLocation] = useLocation();
 
   // 載入統計資料
-  const { data: clients } = trpc.clients.list.useQuery();
-  const { data: reminders } = trpc.reminders.listByUser.useQuery({ status: "pending" });
+  const { data: clientsPage } = trpc.clients.list.useQuery();
+  const clients = clientsPage?.items ?? [];
+  const { data: reminders } = trpc.reminders.listByUser.useQuery({
+    status: "pending",
+  });
 
   if (!isAuthenticated) {
     return (
@@ -34,8 +43,8 @@ export default function Home() {
             <p className="text-sm text-muted-foreground">
               請登入以開始使用系統
             </p>
-            <Button 
-              onClick={() => window.location.href = "/api/oauth/login"}
+            <Button
+              onClick={() => (window.location.href = "/api/oauth/login")}
               size="lg"
               className="w-full"
             >
@@ -51,10 +60,10 @@ export default function Home() {
     <div className="crm-page space-y-8">
       {/* 歡迎區域 */}
       <div className="rounded-2xl border border-border/70 bg-card/80 p-6 shadow-sm">
-          <h1 className="text-3xl font-bold">今天先照顧最重要的客戶</h1>
-          <p className="text-muted-foreground mt-2">
-            從待辦、客戶動態與保單節點開始安排今天的聯繫。
-          </p>
+        <h1 className="text-3xl font-bold">今天先照顧最重要的客戶</h1>
+        <p className="text-muted-foreground mt-2">
+          從待辦、客戶動態與保單節點開始安排今天的聯繫。
+        </p>
       </div>
 
       {/* 統計卡片 */}
@@ -121,7 +130,9 @@ export default function Home() {
             >
               <Users className="h-6 w-6 mb-2" />
               <span className="font-semibold">客戶管理</span>
-              <span className="text-xs text-muted-foreground">管理客戶資料</span>
+              <span className="text-xs text-muted-foreground">
+                管理客戶資料
+              </span>
             </Button>
 
             <Button
@@ -131,7 +142,9 @@ export default function Home() {
             >
               <FileText className="h-6 w-6 mb-2" />
               <span className="font-semibold">保單管理</span>
-              <span className="text-xs text-muted-foreground">查看保單資訊</span>
+              <span className="text-xs text-muted-foreground">
+                查看保單資訊
+              </span>
             </Button>
 
             <Button
@@ -141,7 +154,9 @@ export default function Home() {
             >
               <Calendar className="h-6 w-6 mb-2" />
               <span className="font-semibold">排程管理</span>
-              <span className="text-xs text-muted-foreground">安排客戶約訪</span>
+              <span className="text-xs text-muted-foreground">
+                安排客戶約訪
+              </span>
             </Button>
 
             <Button
@@ -151,7 +166,9 @@ export default function Home() {
             >
               <AlertCircle className="h-6 w-6 mb-2" />
               <span className="font-semibold">提醒儀表板</span>
-              <span className="text-xs text-muted-foreground">查看待辦提醒</span>
+              <span className="text-xs text-muted-foreground">
+                查看待辦提醒
+              </span>
             </Button>
           </div>
         </CardContent>
@@ -164,7 +181,11 @@ export default function Home() {
               <CardTitle>最近更新的客戶</CardTitle>
               <CardDescription>從最近互動開始接續服務</CardDescription>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setLocation("/clients")}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation("/clients")}
+            >
               查看全部 <ArrowRight className="ml-1 h-4 w-4" />
             </Button>
           </CardHeader>
@@ -179,7 +200,9 @@ export default function Home() {
                     onClick={() => setLocation(`/clients/${client.id}`)}
                   >
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">{client.name}</span>
+                      <span className="block truncate font-medium">
+                        {client.name}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {client.occupation || "尚未填寫職業"}
                       </span>
@@ -212,10 +235,15 @@ export default function Home() {
             <div className="rounded-lg bg-muted/40 p-4">
               <p className="font-medium">先完成待處理提醒</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {reminders?.length || 0} 個提醒等待確認，完成後會回到客戶服務節點。
+                {reminders?.length || 0}{" "}
+                個提醒等待確認，完成後會回到客戶服務節點。
               </p>
             </div>
-            <Button className="w-full" variant="outline" onClick={() => setLocation("/reminders")}>
+            <Button
+              className="w-full"
+              variant="outline"
+              onClick={() => setLocation("/reminders")}
+            >
               開啟提醒中心 <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </CardContent>
@@ -227,7 +255,9 @@ export default function Home() {
         <Card className="border-destructive/50 bg-destructive/5">
           <CardHeader>
             <CardTitle className="text-destructive">待辦提醒</CardTitle>
-            <CardDescription>有 {reminders.length} 個待處理的提醒</CardDescription>
+            <CardDescription>
+              有 {reminders.length} 個待處理的提醒
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -239,7 +269,9 @@ export default function Home() {
                   <div>
                     <p className="font-medium text-sm">{reminder.title}</p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(reminder.reminderDate).toLocaleDateString("zh-TW")}
+                      {new Date(reminder.reminderDate).toLocaleDateString(
+                        "zh-TW"
+                      )}
                     </p>
                   </div>
                   <Button

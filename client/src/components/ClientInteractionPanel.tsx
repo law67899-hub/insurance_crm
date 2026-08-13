@@ -77,6 +77,8 @@ export default function ClientInteractionPanel({
   const interactionsQuery = trpc.interactions.listByClient.useQuery({
     clientId,
   });
+  const crmSessionQuery = trpc.crmSession.useQuery();
+  const canWrite = crmSessionQuery.data?.role === "owner";
   const createMutation = trpc.interactions.create.useMutation({
     onSuccess: async () => {
       await utils.interactions.listByClient.invalidate({ clientId });
@@ -108,25 +110,30 @@ export default function ClientInteractionPanel({
       return setErrorMessage("請填寫有效時間");
     if (form.channel === "visit" && !form.consentConfirmed)
       return setErrorMessage("請確認已取得客戶同意");
-    await createMutation.mutateAsync({
-      clientId,
-      channel: form.channel,
-      occurredAt: occurredAt.toISOString(),
-      subject: form.subject.trim(),
-      visitDetails:
-        form.channel === "visit"
-          ? {
-              locationKind: form.locationKind,
-              location: optional(form.location),
-              attendeeNames: optional(form.attendeeNames),
-              purpose: optional(form.purpose),
-              keyNeeds: optional(form.keyNeeds),
-              recommendation: optional(form.recommendation),
-              decision: optional(form.decision),
-              consentConfirmed: form.consentConfirmed,
-            }
-          : undefined,
-    });
+    if (!canWrite) return setErrorMessage("目前為唯讀角色，無法新增拜訪紀錄。");
+    try {
+      await createMutation.mutateAsync({
+        clientId,
+        channel: form.channel,
+        occurredAt: occurredAt.toISOString(),
+        subject: form.subject.trim(),
+        visitDetails:
+          form.channel === "visit"
+            ? {
+                locationKind: form.locationKind,
+                location: optional(form.location),
+                attendeeNames: optional(form.attendeeNames),
+                purpose: optional(form.purpose),
+                keyNeeds: optional(form.keyNeeds),
+                recommendation: optional(form.recommendation),
+                decision: optional(form.decision),
+                consentConfirmed: form.consentConfirmed,
+              }
+            : undefined,
+      });
+    } catch {
+      // onError renders the inline mutation message; prevent an unhandled rejection.
+    }
   };
   return (
     <div className="space-y-5" data-testid="client-interactions-panel">
@@ -144,6 +151,7 @@ export default function ClientInteractionPanel({
           <Button
             onClick={() => setShowForm(value => !value)}
             className="gap-2"
+            disabled={!canWrite}
           >
             <Plus className="h-4 w-4" />
             新增紀錄

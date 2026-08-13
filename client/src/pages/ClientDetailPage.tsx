@@ -13,6 +13,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Client360Form from "@/components/Client360Form";
 import Client360Summary from "@/components/Client360Summary";
+import { ClientOverview } from "@/components/ClientOverview";
 import ClientInteractionPanel from "@/components/ClientInteractionPanel";
 import { toClient360Payload } from "@/features/client360/client360ViewModel";
 
@@ -40,25 +41,32 @@ export default function ClientDetailPage({ clientId }: ClientDetailPageProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const utils = trpc.useUtils();
   const client360Query = trpc.client360.get.useQuery({ clientId });
+  const crmSessionQuery = trpc.crmSession.useQuery();
   const saveMutation = trpc.client360.save.useMutation();
 
   const profile = client360Query.data;
+  const canWrite = crmSessionQuery.data?.role === "owner";
   const handleSave = async (formData: Record<string, unknown>) => {
     setSaveError(null);
-    const payload = toClient360Payload({
-      ...formData,
-      expectedUpdatedAt: profile?.client.updatedAt,
-    });
     try {
+      const payload = toClient360Payload({
+        ...formData,
+        expectedUpdatedAt: profile?.client.updatedAt,
+      });
       await saveMutation.mutateAsync({ clientId, ...payload });
     } catch (error) {
       const code = (error as { data?: { code?: string } }).data?.code;
+      const requiresAddressReentry =
+        error instanceof Error &&
+        error.message === "CRM_PROTECTED_ADDRESS_REENTRY_REQUIRED";
       setSaveError(
-        code === "CONFLICT"
-          ? "資料已被其他人更新，請保留目前表單內容並重新載入後再決定是否合併。"
-          : code === "FORBIDDEN" || code === "UNAUTHORIZED"
-            ? "目前帳號沒有修改這筆客戶資料的權限。"
-            : "儲存失敗，請稍後再試；目前表單內容已保留。"
+        requiresAddressReentry
+          ? "受保護地址無法直接覆寫，請重新輸入地址，或移除該地址後再儲存。"
+          : code === "CONFLICT"
+            ? "資料已被其他人更新，請保留目前表單內容並重新載入後再決定是否合併。"
+            : code === "FORBIDDEN" || code === "UNAUTHORIZED"
+              ? "目前帳號沒有修改這筆客戶資料的權限。"
+              : "儲存失敗，請稍後再試；目前表單內容已保留。"
       );
       return;
     }
@@ -152,10 +160,20 @@ export default function ClientDetailPage({ clientId }: ClientDetailPageProps) {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-6">
-            <Client360Summary
-              profile={profile}
-              onEdit={() => setIsEditing(true)}
-            />
+            <ClientOverview profile={profile}>
+              <Client360Summary
+                profile={profile}
+                onEdit={canWrite ? () => setIsEditing(true) : undefined}
+              />
+            </ClientOverview>
+            {!canWrite ? (
+              <p
+                className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+                role="status"
+              >
+                目前為唯讀角色；如需修改保戶資料，請由工作區 owner 執行。
+              </p>
+            ) : null}
           </TabsContent>
           <TabsContent value="household">
             {emptyState(

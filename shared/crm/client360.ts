@@ -185,4 +185,27 @@ export const interactionCreateSchema = z
       .strict()
       .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.channel === "visit") {
+      if (!value.visitDetails) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["visitDetails"],
+          message: "visitDetails is required for visit interactions",
+        });
+      } else if (value.visitDetails.consentConfirmed !== true) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["visitDetails", "consentConfirmed"],
+          message: "consentConfirmed is required for visit interactions",
+        });
+      }
+    } else if (value.visitDetails) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["visitDetails"],
+        message: "visitDetails is only valid for visit interactions",
+      });
+    }
+  });

@@ -19,7 +19,7 @@ export const clientsRouter = router({
   list: readProcedure.input(listInput).query(({ ctx, input }) =>
     serviceFor(ctx.crmSession)
       .list(ctx.crmSession, clientListQuerySchema.parse(input ?? {}))
-      .then(result => result.items)
+      .then(result => result)
   ),
 
   get: readProcedure.input(formalClientId).query(async ({ ctx, input }) => {
