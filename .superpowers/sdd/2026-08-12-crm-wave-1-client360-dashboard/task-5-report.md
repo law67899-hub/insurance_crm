@@ -202,3 +202,17 @@ Final round-2 verification:
 The pre-existing ignored `.manus-logs/networkRequests.log` was inspected read-only: no bearer/JWT credential was present, and the only Client 360 field hits were synthetic demo data. It was not deleted or rewritten. Future persisted network entries pass through the new final-disk stripping boundary.
 
 Fix round 2 commit subject: `fix: close formal CRM session leak boundaries` (the controller records the finalized SHA in the SDD ledger).
+
+## Fix round 3 — persisted-text and mounted-gate closure
+
+The next independent pass reproduced two paths not covered by round 2 and one legacy-auth classifier collision:
+
+- embedded `Authorization: Bearer <JWT>` and URL query PII inside a console/error string;
+- a mounted React Query observer retaining prior data after cache removal;
+- the real legacy error shape carrying both the legacy message and tRPC `UNAUTHORIZED` code.
+
+The final sanitizer now removes embedded bearer/JWT values and URL query strings in arbitrary diagnostic text while preserving sanitized session replay events. `CrmSessionGate` now uses `useSyncExternalStore` against the auth session source, so a clear/refresh failure immediately makes the gate fail closed independently of React Query observer behavior. Legacy message classification takes precedence over the generic formal tRPC code, preserving the existing OAuth redirect.
+
+New regression evidence covers the embedded sentinel credential/query, session-event preservation, stored-session loss and the real dual-field legacy error shape. After these changes, full regression is **24 files / 98 tests PASS**; TypeScript, schema validation and production build also PASS.
+
+Fix round 3 commit subject: `fix: make formal auth gate fail closed` (the controller records the finalized SHA in the SDD ledger).

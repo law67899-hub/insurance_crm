@@ -43,6 +43,23 @@ describe("debug log sanitizer", () => {
     ).toEqual({ message: "[REDACTED]" });
   });
 
+  it("redacts embedded credentials and URL query data in console text", () => {
+    const jwt = "eyJzdWIiOiJzeW50aGV0aWMifQ.eyJyb2xlIjoib3duZXIifQ.signature";
+    const payload = sanitizeDebugLogPayload({
+      consoleLogs: [
+        {
+          message: `Request failed Authorization: Bearer ${jwt} GET /api/trpc/clients.list?search=SensitiveClientName`,
+        },
+      ],
+      sessionEvents: [{ type: "navigation", path: "/clients" }],
+    });
+
+    expect(JSON.stringify(payload)).not.toMatch(/eyJzdWIi|SensitiveClientName/);
+    expect(payload).toMatchObject({
+      sessionEvents: [{ type: "navigation", path: "/clients" }],
+    });
+  });
+
   it("drops network headers and bodies before the development payload is persisted", () => {
     const payload = sanitizeDebugLogPayload({
       networkRequests: [

@@ -13,9 +13,12 @@ describe("CRM unauthorized routing", () => {
   });
 
   it("keeps the legacy login redirect behavior separate", () => {
-    expect(classifyUnauthorizedError({ message: UNAUTHED_ERR_MSG })).toBe(
-      "legacy"
-    );
+    expect(
+      classifyUnauthorizedError({
+        message: UNAUTHED_ERR_MSG,
+        data: { code: "UNAUTHORIZED" },
+      })
+    ).toBe("legacy");
     expect(classifyUnauthorizedError({ message: "NETWORK_ERROR" })).toBeNull();
   });
 });

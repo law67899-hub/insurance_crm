@@ -16,6 +16,6 @@ export const classifyUnauthorizedError = (
 ): UnauthorizedDisposition => {
   if (error === null || typeof error !== "object") return null;
   const candidate = error as ErrorLike;
-  if (candidate.data?.code === "UNAUTHORIZED") return "formal";
-  return candidate.message === UNAUTHED_ERR_MSG ? "legacy" : null;
+  if (candidate.message === UNAUTHED_ERR_MSG) return "legacy";
+  return candidate.data?.code === "UNAUTHORIZED" ? "formal" : null;
 };

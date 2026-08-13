@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { crmAuth, isFormalCrmConfigured } from "@/lib/crmAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,17 @@ import { Label } from "@/components/ui/label";
 
 const isDemoMode = import.meta.env.VITE_CRM_DEMO_MODE === "true";
 
+const subscribeToCrmAuth = (listener: () => void) =>
+  crmAuth.subscribe(() => listener());
+const crmAuthSessionSnapshot = () => crmAuth.hasStoredSession();
+const emptyServerSnapshot = () => false;
+
 export function CrmSessionGate({ children }: { children: React.ReactNode }) {
+  const hasStoredSession = useSyncExternalStore(
+    subscribeToCrmAuth,
+    crmAuthSessionSnapshot,
+    emptyServerSnapshot
+  );
   const sessionQuery = trpc.crmSession.useQuery(undefined, {
     enabled: isFormalCrmConfigured && !isDemoMode,
     retry: false,
@@ -43,7 +53,7 @@ export function CrmSessionGate({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (sessionQuery.data) return <>{children}</>;
+  if (hasStoredSession && sessionQuery.data) return <>{children}</>;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

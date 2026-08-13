@@ -21,20 +21,33 @@ const sensitiveKeyFragments = [
   "nextcontactat",
 ] as const;
 
+const diagnosticContainerKeys = new Set([
+  "consolelogs",
+  "networkrequests",
+  "sessionevents",
+]);
+
 const isSensitiveKey = (key: string) => {
   const normalized = key.toLowerCase();
+  if (diagnosticContainerKeys.has(normalized)) return false;
   return sensitiveKeyFragments.some(fragment => normalized.includes(fragment));
 };
 
 const sanitizeString = (value: string) => {
-  if (/^\s*bearer\s+\S+\s*$/i.test(value)) return "[REDACTED]";
-  if (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)) {
+  if (/^\s*bearer\s+[A-Za-z0-9._~+/-]+=*\s*$/i.test(value)) {
     return "[REDACTED]";
   }
-  return value.replace(
-    /((?:access_token|refresh_token|api[_-]?key|apikey|authorization)=)[^&\s]+/gi,
-    "$1[REDACTED]"
-  );
+  return value
+    .replace(/\bbearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(
+      /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
+      "[REDACTED]"
+    )
+    .replace(
+      /((?:access_token|refresh_token|api[_-]?key|apikey|authorization)=)[^&\s]+/gi,
+      "$1[REDACTED]"
+    )
+    .replace(/((?:https?:\/\/|\/)[^\s"'<>?]+)\?[^\s"'<>]*/gi, "$1?[REDACTED]");
 };
 
 /**

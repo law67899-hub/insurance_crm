@@ -108,6 +108,10 @@ export class CrmAuthClient {
     return session ? { authorization: `Bearer ${session.accessToken}` } : {};
   }
 
+  hasStoredSession() {
+    return Boolean(this.storage?.getItem(SESSION_KEY));
+  }
+
   clearSession() {
     this.storage?.removeItem(SESSION_KEY);
     this.notify(false);

@@ -49,6 +49,7 @@ describe("formal CRM browser auth", () => {
 
     await auth.signIn("owner@synthetic.test", "password");
 
+    expect(auth.hasStoredSession()).toBe(true);
     expect(await auth.authorizationHeaders()).toEqual({
       authorization: "Bearer access.synthetic",
     });
@@ -78,6 +79,7 @@ describe("formal CRM browser auth", () => {
     auth.subscribe(hasSession => states.push(hasSession));
 
     await expect(auth.getSession()).resolves.toBeNull();
+    expect(auth.hasStoredSession()).toBe(false);
     expect(store.getItem("crm.auth.session")).toBeNull();
     expect(states).toEqual([false]);
   });
