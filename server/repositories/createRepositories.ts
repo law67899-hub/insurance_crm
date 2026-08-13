@@ -5,6 +5,7 @@ import {
   type DemoClientRepositoryOptions,
 } from "./demo/clientRepository";
 import { createDemoInteractionRepository } from "./demo/interactionRepository";
+import { createDemoRepositoryStore } from "./demo/store";
 import {
   createSupabaseClientRepository,
   type SupabaseClientRepositoryOptions,
@@ -45,9 +46,16 @@ export const createDemoRepositories = (context: {
   session: CrmSession;
   provider: "demo";
 }) => {
-  const options: DemoClientRepositoryOptions = { session: context.session };
+  const store = createDemoRepositoryStore();
+  const options: DemoClientRepositoryOptions = {
+    session: context.session,
+    store,
+  };
   const clients = createDemoClientRepository(options);
-  const interactions = createDemoInteractionRepository(options);
+  const interactions = createDemoInteractionRepository({
+    session: context.session,
+    store,
+  });
   return {
     ...context,
     clients,

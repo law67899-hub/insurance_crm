@@ -4,6 +4,7 @@ import {
   client360Schema,
   client360UpdateSchema,
   clientListQuerySchema,
+  isoDateTimeSchema,
   type CrmId,
 } from "@shared/crm";
 import {
@@ -20,6 +21,17 @@ import {
   type ClientSummary,
 } from "../contracts/clientRepository";
 import { SupabaseHttpClient, type SupabaseHttpOptions } from "./http";
+import {
+  activeClientProbeRowsSchema,
+  archiveResponseRowsSchema,
+  addressRowsSchema,
+  assetRowsSchema,
+  clientRowsSchema,
+  interactionSummaryRowsSchema,
+  profileRowsSchema,
+  upsertClientRpcResultRowsSchema,
+  upsertClientRpcResultSchema,
+} from "./schemas";
 
 const clientSelect = [
   "id",
@@ -223,8 +235,12 @@ export class SupabaseClientRepository implements ClientRepository {
     if (typeof value !== "string" || !value) return fallback;
     try {
       return this.protector.decrypt(value) ?? fallback;
-    } catch {
-      return "••••";
+    } catch (cause) {
+      throw new RepositoryError(
+        "UPSTREAM_UNAVAILABLE",
+        "UPSTREAM_UNAVAILABLE",
+        cause
+      );
     }
   }
 
@@ -239,7 +255,9 @@ export class SupabaseClientRepository implements ClientRepository {
         ? (statusValue as Client360["client"]["status"])
         : "active",
       name: String(row.full_name ?? "未命名客戶").trim() || "未命名客戶",
-      identityNumber: null,
+      identityNumber: this.decrypt(
+        row.identity_ciphertext ?? row.identityCiphertext
+      ),
       gender: stringOrNull(row.gender),
       birthDate: isoDateOrNull(row.birth_date),
       mobilePhone: stringOrNull(row.mobile_phone),
@@ -380,6 +398,7 @@ export class SupabaseClientRepository implements ClientRepository {
           valid_to: "is.null",
           order: "is_primary.desc,id.asc",
         },
+        schema: addressRowsSchema,
       }
     );
     return rows.map(row => this.mapAddress(row));
@@ -396,6 +415,7 @@ export class SupabaseClientRepository implements ClientRepository {
           client_id: `eq.${clientId}`,
           deleted_at: "is.null",
         },
+        schema: assetRowsSchema,
       }
     );
     return rows.map(row => this.mapAsset(row));
@@ -413,6 +433,7 @@ export class SupabaseClientRepository implements ClientRepository {
           client_id: `eq.${clientId}`,
           order: "occurred_at.desc",
         },
+        schema: interactionSummaryRowsSchema,
       }
     );
     return rows.map(row => ({
@@ -441,6 +462,7 @@ export class SupabaseClientRepository implements ClientRepository {
         order: "id.asc",
         limit: String(limit + 1),
       },
+      schema: clientRowsSchema,
     });
     const items = rows.slice(0, limit).map(row => this.mapSummary(row));
     return {
@@ -459,6 +481,7 @@ export class SupabaseClientRepository implements ClientRepository {
         deleted_at: "is.null",
         limit: "1",
       },
+      schema: clientRowsSchema,
     });
     const row = rows[0];
     if (!row) throw new RepositoryError("NOT_FOUND");
@@ -475,6 +498,7 @@ export class SupabaseClientRepository implements ClientRepository {
             client_id: `eq.${clientId}`,
             limit: "1",
           },
+          schema: profileRowsSchema,
         }
       ),
       this.listInteractions(clientId),
@@ -486,7 +510,15 @@ export class SupabaseClientRepository implements ClientRepository {
       assets,
       interactions,
     } satisfies Client360;
-    return client360Schema.parse(result);
+    const parsedResult = client360Schema.safeParse(result);
+    if (!parsedResult.success) {
+      throw new RepositoryError(
+        "UPSTREAM_UNAVAILABLE",
+        "UPSTREAM_UNAVAILABLE",
+        parsedResult.error
+      );
+    }
+    return parsedResult.data;
   }
 
   async save360(input: ClientRepositorySaveInput): Promise<Client360> {
@@ -494,28 +526,33 @@ export class SupabaseClientRepository implements ClientRepository {
     const parsed = client360UpdateSchema.safeParse(input.payload);
     if (!parsed.success) throw repositoryValidationError(parsed.error);
     const encrypted = protectClient360Fields(parsed.data, this.protector);
-    const result = await this.http.rpc<unknown>("upsert_client_360", {
-      p_payload: {
-        ...encrypted,
-        clientId: input.clientId ?? null,
+    const result = await this.http.rpc<unknown>(
+      "upsert_client_360",
+      {
+        p_payload: {
+          ...encrypted,
+          clientId: input.clientId ?? null,
+        },
+        p_expected_updated_at:
+          input.expectedUpdatedAt ?? parsed.data.expectedUpdatedAt ?? null,
       },
-      p_expected_updated_at:
-        input.expectedUpdatedAt ?? parsed.data.expectedUpdatedAt ?? null,
-    });
+      upsertClientRpcResultRowsSchema.or(upsertClientRpcResultSchema)
+    );
     const value = Array.isArray(result) ? result[0] : result;
     const resultObject = asObject(value);
-    const clientId = String(
+    const clientId =
       typeof value === "string"
         ? value
-        : (resultObject.id ?? resultObject.client_id ?? input.clientId ?? "")
-    );
+        : String(resultObject.id ?? resultObject.client_id ?? "");
     if (!clientId) throw new RepositoryError("UPSTREAM_UNAVAILABLE");
     return this.get360(clientId);
   }
 
   async archive(clientId: CrmId, expectedUpdatedAt: string): Promise<void> {
     requireOwner(this.http.session);
-    if (!expectedUpdatedAt) throw repositoryValidationError();
+    if (!isoDateTimeSchema.safeParse(expectedUpdatedAt).success) {
+      throw repositoryValidationError();
+    }
     const rows = await this.http.request<Record<string, unknown>[]>("clients", {
       method: "PATCH",
       search: {
@@ -525,8 +562,25 @@ export class SupabaseClientRepository implements ClientRepository {
         updated_at: `eq.${expectedUpdatedAt}`,
       },
       body: { status: "archived", archived_at: new Date().toISOString() },
+      schema: archiveResponseRowsSchema,
     });
-    if (!rows[0]) throw new RepositoryError("NOT_FOUND");
+    if (rows[0]) return;
+
+    const activeRows = await this.http.request<Record<string, unknown>[]>(
+      "clients",
+      {
+        search: {
+          select: "id,updated_at",
+          id: `eq.${clientId}`,
+          workspace_id: `eq.${this.http.session.workspaceId}`,
+          deleted_at: "is.null",
+          limit: "1",
+        },
+        schema: activeClientProbeRowsSchema,
+      }
+    );
+    if (activeRows[0]) throw new RepositoryError("VERSION_CONFLICT");
+    throw new RepositoryError("NOT_FOUND");
   }
 }
 

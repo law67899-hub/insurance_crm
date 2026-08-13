@@ -1,4 +1,5 @@
 import type { CrmSession } from "../../auth/crmSession";
+import { z } from "zod";
 import {
   RepositoryError,
   type RepositoryErrorCode,
@@ -15,6 +16,8 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   search?: Record<string, string | undefined>;
+  /** Validate the JSON envelope before it reaches a repository mapper. */
+  schema?: z.ZodTypeAny;
 };
 
 const normalizeUrl = (url: string) => url.trim().replace(/\/$/, "");
@@ -131,8 +134,21 @@ export class SupabaseHttpClient {
 
     if (response.status === 204) return [] as T;
     try {
-      return (await response.json()) as T;
+      const body = await response.json();
+      if (options.schema) {
+        const parsed = options.schema.safeParse(body);
+        if (!parsed.success) {
+          throw new RepositoryError(
+            "UPSTREAM_UNAVAILABLE",
+            "UPSTREAM_UNAVAILABLE",
+            parsed.error
+          );
+        }
+        return parsed.data as T;
+      }
+      return body as T;
     } catch (cause) {
+      if (cause instanceof RepositoryError) throw cause;
       throw new RepositoryError(
         "UPSTREAM_UNAVAILABLE",
         "UPSTREAM_UNAVAILABLE",
@@ -141,7 +157,11 @@ export class SupabaseHttpClient {
     }
   }
 
-  rpc<T>(name: string, body: Record<string, unknown>): Promise<T> {
-    return this.request<T>(`rpc/${name}`, { method: "POST", body });
+  rpc<T>(
+    name: string,
+    body: Record<string, unknown>,
+    schema?: z.ZodTypeAny
+  ): Promise<T> {
+    return this.request<T>(`rpc/${name}`, { method: "POST", body, schema });
   }
 }

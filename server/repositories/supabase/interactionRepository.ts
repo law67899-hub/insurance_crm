@@ -11,6 +11,12 @@ import {
 } from "../contracts/interactionRepository";
 import { RepositoryError } from "../contracts/clientRepository";
 import { SupabaseHttpClient, type SupabaseHttpOptions } from "./http";
+import {
+  interactionResponseRowsSchema,
+  interactionRowsSchema,
+  visitDetailRowsSchema,
+  visitInteractionRpcResultSchema,
+} from "./schemas";
 
 export type SupabaseInteractionRepositoryOptions = SupabaseHttpOptions & {
   fieldEncryptionKey: string;
@@ -40,8 +46,12 @@ export class SupabaseInteractionRepository implements InteractionRepository {
     if (typeof value !== "string" || !value) return null;
     try {
       return this.protector.decrypt(value);
-    } catch {
-      return "••••";
+    } catch (cause) {
+      throw new RepositoryError(
+        "UPSTREAM_UNAVAILABLE",
+        "UPSTREAM_UNAVAILABLE",
+        cause
+      );
     }
   }
 
@@ -88,6 +98,7 @@ export class SupabaseInteractionRepository implements InteractionRepository {
           client_id: `eq.${clientId}`,
           order: "occurred_at.desc",
         },
+        schema: interactionRowsSchema,
       }
     );
     return Promise.all(
@@ -103,6 +114,7 @@ export class SupabaseInteractionRepository implements InteractionRepository {
               interaction_id: `eq.${String(row.id)}`,
               limit: "1",
             },
+            schema: visitDetailRowsSchema,
           }
         );
         return this.map(row, details[0]);
@@ -126,29 +138,33 @@ export class SupabaseInteractionRepository implements InteractionRepository {
       const keyNeeds = encrypted(details.keyNeeds);
       const recommendation = encrypted(details.recommendation);
       const decision = encrypted(details.decision);
-      const result = await this.http.rpc<unknown>("create_visit_interaction", {
-        p_workspace_id: this.http.session.workspaceId,
-        p_client_id: parsed.data.clientId,
-        p_occurred_at: occurredAt,
-        p_subject: parsed.data.subject,
-        p_content: null,
-        p_outcome: null,
-        p_next_action: null,
-        p_next_contact_at: null,
-        p_location_kind: details.locationKind,
-        p_location_ciphertext: location.ciphertext,
-        p_location_hash: location.hash,
-        p_attendee_names_ciphertext: attendees.ciphertext,
-        p_attendee_names_hash: attendees.hash,
-        p_purpose: details.purpose ?? parsed.data.subject,
-        p_key_needs_ciphertext: keyNeeds.ciphertext,
-        p_key_needs_hash: keyNeeds.hash,
-        p_recommendation_ciphertext: recommendation.ciphertext,
-        p_recommendation_hash: recommendation.hash,
-        p_decision_ciphertext: decision.ciphertext,
-        p_decision_hash: decision.hash,
-        p_consent_confirmed: details.consentConfirmed,
-      });
+      const result = await this.http.rpc<unknown>(
+        "create_visit_interaction",
+        {
+          p_workspace_id: this.http.session.workspaceId,
+          p_client_id: parsed.data.clientId,
+          p_occurred_at: occurredAt,
+          p_subject: parsed.data.subject,
+          p_content: null,
+          p_outcome: null,
+          p_next_action: null,
+          p_next_contact_at: null,
+          p_location_kind: details.locationKind,
+          p_location_ciphertext: location.ciphertext,
+          p_location_hash: location.hash,
+          p_attendee_names_ciphertext: attendees.ciphertext,
+          p_attendee_names_hash: attendees.hash,
+          p_purpose: details.purpose ?? parsed.data.subject,
+          p_key_needs_ciphertext: keyNeeds.ciphertext,
+          p_key_needs_hash: keyNeeds.hash,
+          p_recommendation_ciphertext: recommendation.ciphertext,
+          p_recommendation_hash: recommendation.hash,
+          p_decision_ciphertext: decision.ciphertext,
+          p_decision_hash: decision.hash,
+          p_consent_confirmed: details.consentConfirmed,
+        },
+        visitInteractionRpcResultSchema
+      );
       const row = (Array.isArray(result) ? result[0] : result) as Record<
         string,
         unknown
@@ -177,6 +193,7 @@ export class SupabaseInteractionRepository implements InteractionRepository {
           occurred_at: occurredAt,
           subject: parsed.data.subject,
         },
+        schema: interactionResponseRowsSchema,
       }
     );
     const row = rows[0];
