@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin, type ViteDevServer } from "vite";
 import { vitePluginManusRuntime } from "vite-plugin-manus-runtime";
+import { sanitizeDebugLogPayload } from "./shared/debugLogSanitizer";
 
 // =============================================================================
 // Manus Debug Collector - Vite Plugin
@@ -56,7 +57,7 @@ function writeToLogFile(source: LogSource, entries: unknown[]) {
   const logPath = path.join(LOG_DIR, `${source}.log`);
 
   // Format entries with timestamps
-  const lines = entries.map((entry) => {
+  const lines = entries.map(entry => {
     const ts = new Date().toISOString();
     return `[${ts}] ${JSON.stringify(entry)}`;
   });
@@ -105,15 +106,31 @@ function vitePluginManusDebugCollector(): Plugin {
         }
 
         const handlePayload = (payload: any) => {
+          const sanitizedPayload = sanitizeDebugLogPayload(payload) as {
+            consoleLogs?: unknown[];
+            networkRequests?: unknown[];
+            sessionEvents?: unknown[];
+          };
+          const consoleLogs = Array.isArray(sanitizedPayload.consoleLogs)
+            ? sanitizedPayload.consoleLogs
+            : [];
+          const networkRequests = Array.isArray(
+            sanitizedPayload.networkRequests
+          )
+            ? sanitizedPayload.networkRequests
+            : [];
+          const sessionEvents = Array.isArray(sanitizedPayload.sessionEvents)
+            ? sanitizedPayload.sessionEvents
+            : [];
           // Write logs directly to files
-          if (payload.consoleLogs?.length > 0) {
-            writeToLogFile("browserConsole", payload.consoleLogs);
+          if (consoleLogs.length > 0) {
+            writeToLogFile("browserConsole", consoleLogs);
           }
-          if (payload.networkRequests?.length > 0) {
-            writeToLogFile("networkRequests", payload.networkRequests);
+          if (networkRequests.length > 0) {
+            writeToLogFile("networkRequests", networkRequests);
           }
-          if (payload.sessionEvents?.length > 0) {
-            writeToLogFile("sessionReplay", payload.sessionEvents);
+          if (sessionEvents.length > 0) {
+            writeToLogFile("sessionReplay", sessionEvents);
           }
 
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -132,7 +149,7 @@ function vitePluginManusDebugCollector(): Plugin {
         }
 
         let body = "";
-        req.on("data", (chunk) => {
+        req.on("data", chunk => {
           body += chunk.toString();
         });
 
@@ -150,7 +167,13 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+const plugins = [
+  react(),
+  tailwindcss(),
+  jsxLocPlugin(),
+  vitePluginManusRuntime(),
+  vitePluginManusDebugCollector(),
+];
 
 export default defineConfig({
   plugins,

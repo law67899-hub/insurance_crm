@@ -21,7 +21,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { LegacyNumericClientNotice } from "@/components/LegacyNumericClientNotice";
-import { filterLegacyNumericClients } from "@/features/clients/legacyNumericClients";
+import {
+  filterLegacyNumericClients,
+  parseLegacyNumericClientId,
+} from "@/features/clients/legacyNumericClients";
 
 type ClaimFormState = {
   clientId: string;
@@ -87,6 +90,7 @@ export default function ClaimRecordsPage() {
   const [form, setForm] = useState<ClaimFormState>(emptyForm);
   const [statusFilter, setStatusFilter] = useState<"all" | ClaimStatus>("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
   const utils = trpc.useUtils();
   const {
     data: claims,
@@ -151,10 +155,20 @@ export default function ClaimRecordsPage() {
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.clientId || !/^\d+$/.test(form.clientId) || !form.visitDate)
+    setFormError(null);
+    const parsedClient = parseLegacyNumericClientId(form.clientId);
+    if (!parsedClient.ok) {
+      setFormError(
+        "此頁僅支援舊版數字客戶編號；正式保戶請回到 Client 360 操作。"
+      );
       return;
+    }
+    if (!form.visitDate) {
+      setFormError("請填寫就醫或事故日期。");
+      return;
+    }
     await createMutation.mutateAsync({
-      clientId: Number(form.clientId),
+      clientId: parsedClient.value!,
       policyId: form.policyId ? Number(form.policyId) : undefined,
       visitDate: new Date(`${form.visitDate}T00:00:00`),
       diseaseName: form.diseaseName || undefined,
@@ -256,6 +270,14 @@ export default function ClaimRecordsPage() {
               onSubmit={handleCreate}
               className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4"
             >
+              {formError ? (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive md:col-span-2 lg:col-span-4"
+                >
+                  {formError}
+                </p>
+              ) : null}
               <label className="space-y-1 text-sm">
                 客戶
                 <select

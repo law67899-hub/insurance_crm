@@ -74,8 +74,36 @@ describe("formal CRM browser auth", () => {
         .mockResolvedValue(response({ error: "invalid_grant" }, 400)),
       now: () => 2_000,
     });
+    const states: boolean[] = [];
+    auth.subscribe(hasSession => states.push(hasSession));
 
     await expect(auth.getSession()).resolves.toBeNull();
+    expect(store.getItem("crm.auth.session")).toBeNull();
+    expect(states).toEqual([false]);
+  });
+
+  it("clears an existing session when a successful sign-in response is malformed", async () => {
+    const store = storage();
+    store.setItem(
+      "crm.auth.session",
+      JSON.stringify({
+        accessToken: "old.access",
+        refreshToken: "old.refresh",
+        expiresAt: 99_999,
+      })
+    );
+    const auth = createCrmAuthClient({
+      url: "https://synthetic.supabase.co",
+      anonKey: "sb_publishable_synthetic",
+      storage: store,
+      fetcher: vi
+        .fn()
+        .mockResolvedValue(new Response("not-json", { status: 200 })),
+    });
+
+    await expect(
+      auth.signIn("owner@synthetic.test", "password")
+    ).rejects.toThrow("CRM_AUTH_INVALID_SESSION");
     expect(store.getItem("crm.auth.session")).toBeNull();
   });
 

@@ -19,7 +19,10 @@ import {
   X,
 } from "lucide-react";
 import { LegacyNumericClientNotice } from "@/components/LegacyNumericClientNotice";
-import { filterLegacyNumericClients } from "@/features/clients/legacyNumericClients";
+import {
+  filterLegacyNumericClients,
+  parseLegacyNumericClientId,
+} from "@/features/clients/legacyNumericClients";
 
 type OrganizationForm = {
   organizationCode: string;
@@ -52,6 +55,7 @@ export default function OrganizationsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<OrganizationForm>(emptyForm);
+  const [formError, setFormError] = useState<string | null>(null);
   const utils = trpc.useUtils();
   const {
     data: organizations,
@@ -87,15 +91,23 @@ export default function OrganizationsPage() {
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setFormError(null);
+    const contact = parseLegacyNumericClientId(form.primaryContactClientId, {
+      optional: true,
+    });
+    if (!contact.ok) {
+      setFormError(
+        "此頁僅支援舊版數字客戶編號；正式保戶請回到 Client 360 操作。"
+      );
+      return;
+    }
     await createMutation.mutateAsync({
       organizationCode: form.organizationCode,
       legalName: form.legalName,
       displayName: form.displayName,
       status: form.status,
       industry: form.industry || undefined,
-      primaryContactClientId: /^\d+$/.test(form.primaryContactClientId)
-        ? Number(form.primaryContactClientId)
-        : null,
+      primaryContactClientId: contact.value,
       memberCount: Number(form.memberCount || 0),
       notes: form.notes || undefined,
     });
@@ -186,6 +198,14 @@ export default function OrganizationsPage() {
               onSubmit={handleCreate}
               className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4"
             >
+              {formError ? (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive md:col-span-2 lg:col-span-4"
+                >
+                  {formError}
+                </p>
+              ) : null}
               <label className="space-y-1 text-sm">
                 企業代碼
                 <Input

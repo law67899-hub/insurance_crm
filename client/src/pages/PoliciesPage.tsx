@@ -19,7 +19,10 @@ import {
   X,
 } from "lucide-react";
 import { LegacyNumericClientNotice } from "@/components/LegacyNumericClientNotice";
-import { filterLegacyNumericClients } from "@/features/clients/legacyNumericClients";
+import {
+  filterLegacyNumericClients,
+  parseLegacyNumericClientId,
+} from "@/features/clients/legacyNumericClients";
 
 type PolicyFormState = {
   clientId: string;
@@ -85,6 +88,7 @@ export default function PoliciesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<PolicyFormState>(emptyForm);
+  const [formError, setFormError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "life" | "property">(
     "all"
   );
@@ -144,9 +148,16 @@ export default function PoliciesPage() {
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.clientId || !/^\d+$/.test(form.clientId)) return;
+    setFormError(null);
+    const parsedClient = parseLegacyNumericClientId(form.clientId);
+    if (!parsedClient.ok) {
+      setFormError(
+        "此頁僅支援舊版數字客戶編號；正式保戶請回到 Client 360 操作。"
+      );
+      return;
+    }
     await createMutation.mutateAsync({
-      clientId: Number(form.clientId),
+      clientId: parsedClient.value!,
       policyType: form.policyType,
       insuranceCompany: form.insuranceCompany,
       policyNumber: form.policyNumber,
@@ -238,6 +249,14 @@ export default function PoliciesPage() {
               onSubmit={handleCreate}
               className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4"
             >
+              {formError ? (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive md:col-span-2 lg:col-span-4"
+                >
+                  {formError}
+                </p>
+              ) : null}
               <label className="space-y-1 text-sm">
                 保戶
                 <select

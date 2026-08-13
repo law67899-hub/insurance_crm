@@ -42,6 +42,7 @@ export class CrmAuthClient {
   private readonly now: () => number;
   private readonly baseUrl: string;
   private readonly anonKey: string;
+  private readonly listeners = new Set<(hasSession: boolean) => void>();
 
   constructor(options: CrmAuthClientOptions) {
     this.storage = options.storage ?? defaultStorage();
@@ -52,28 +53,33 @@ export class CrmAuthClient {
   }
 
   async signIn(email: string, password: string): Promise<CrmAuthSession> {
-    const response = await this.fetcher(
-      `${this.baseUrl}/auth/v1/token?grant_type=password`,
-      {
-        method: "POST",
-        headers: {
-          apikey: this.anonKey,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ email, password, grant_type: "password" }),
+    try {
+      const response = await this.fetcher(
+        `${this.baseUrl}/auth/v1/token?grant_type=password`,
+        {
+          method: "POST",
+          headers: {
+            apikey: this.anonKey,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ email, password, grant_type: "password" }),
+        }
+      );
+      if (!response.ok) throw new Error("CRM_AUTH_SIGN_IN_FAILED");
+      const parsed = authResponseSchema.safeParse(await response.json());
+      if (!parsed.success) throw new Error("CRM_AUTH_INVALID_SESSION");
+      return this.persistResponse(parsed.data);
+    } catch (error) {
+      this.clearSession();
+      if (
+        error instanceof Error &&
+        (error.message === "CRM_AUTH_SIGN_IN_FAILED" ||
+          error.message === "CRM_AUTH_INVALID_SESSION")
+      ) {
+        throw error;
       }
-    );
-    if (!response.ok) {
-      this.clearSession();
-      throw new Error("CRM_AUTH_SIGN_IN_FAILED");
-    }
-    const parsed = authResponseSchema.safeParse(await response.json());
-    if (!parsed.success) {
-      this.clearSession();
       throw new Error("CRM_AUTH_INVALID_SESSION");
     }
-    const session = this.persistResponse(parsed.data);
-    return session;
   }
 
   async getSession(): Promise<CrmAuthSession | null> {
@@ -104,6 +110,12 @@ export class CrmAuthClient {
 
   clearSession() {
     this.storage?.removeItem(SESSION_KEY);
+    this.notify(false);
+  }
+
+  subscribe(listener: (hasSession: boolean) => void) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   private persistResponse(data: z.infer<typeof authResponseSchema>) {
@@ -113,7 +125,12 @@ export class CrmAuthClient {
       expiresAt: this.now() + data.expires_in * 1_000,
     };
     this.storage?.setItem(SESSION_KEY, JSON.stringify(session));
+    this.notify(true);
     return session;
+  }
+
+  private notify(hasSession: boolean) {
+    this.listeners.forEach(listener => listener(hasSession));
   }
 
   private async refresh(refreshToken: string): Promise<CrmAuthSession | null> {

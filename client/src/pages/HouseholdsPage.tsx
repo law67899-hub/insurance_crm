@@ -10,7 +10,10 @@ import {
 } from "@/components/ui/card";
 import { AlertCircle, Home, Loader2, Plus, Users, X } from "lucide-react";
 import { LegacyNumericClientNotice } from "@/components/LegacyNumericClientNotice";
-import { filterLegacyNumericClients } from "@/features/clients/legacyNumericClients";
+import {
+  filterLegacyNumericClients,
+  parseLegacyNumericClientId,
+} from "@/features/clients/legacyNumericClients";
 
 const relationshipLabel: Record<string, string> = {
   spouse: "配偶",
@@ -44,6 +47,7 @@ const emptyForm: HouseholdForm = {
 export default function HouseholdsPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<HouseholdForm>(emptyForm);
+  const [formError, setFormError] = useState<string | null>(null);
   const utils = trpc.useUtils();
   const { data: clientsPage, isLoading: clientsLoading } =
     trpc.clients.list.useQuery();
@@ -95,17 +99,22 @@ export default function HouseholdsPage() {
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (
-      !form.primaryClientId ||
-      !/^\d+$/.test(form.primaryClientId) ||
-      !form.relatedClientId ||
-      !/^\d+$/.test(form.relatedClientId) ||
-      form.primaryClientId === form.relatedClientId
-    )
+    setFormError(null);
+    const primary = parseLegacyNumericClientId(form.primaryClientId);
+    const related = parseLegacyNumericClientId(form.relatedClientId);
+    if (!primary.ok || !related.ok) {
+      setFormError(
+        "此頁僅支援舊版數字客戶編號；正式保戶請回到 Client 360 操作。"
+      );
       return;
+    }
+    if (primary.value === related.value) {
+      setFormError("主要保戶與關係人不能是同一位客戶。");
+      return;
+    }
     await createMutation.mutateAsync({
-      primaryClientId: Number(form.primaryClientId),
-      relatedClientId: Number(form.relatedClientId),
+      primaryClientId: primary.value!,
+      relatedClientId: related.value!,
       relationship: form.relationship,
     });
     setForm(emptyForm);
@@ -197,6 +206,14 @@ export default function HouseholdsPage() {
               onSubmit={handleCreate}
               className="grid grid-cols-1 gap-4 md:grid-cols-4"
             >
+              {formError ? (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive md:col-span-4"
+                >
+                  {formError}
+                </p>
+              ) : null}
               <label className="space-y-1 text-sm">
                 主要保戶
                 <select

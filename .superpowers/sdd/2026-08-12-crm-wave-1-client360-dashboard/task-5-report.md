@@ -163,3 +163,42 @@ Build emitted the existing local-only warnings for unset Analytics placeholders,
 Commit: `feat: complete formal client 360 workflow`
 
 Fix round commit subject: `fix: harden formal client workflow` (the controller records the resulting SHA in the SDD ledger immediately after commit).
+
+## Fix round 2 — independent security-review closure
+
+The post-fix independent review identified one Critical development-log boundary and two Important session/legacy compatibility boundaries. This round closes those findings locally without contacting Supabase staging or using real customer data.
+
+### Security and session changes
+
+- Added a shared final-disk sanitizer for the development collector. Persisted network diagnostics retain only safe metadata; request/response headers, bodies and URL query strings are removed.
+- Added recursive credential and Client 360 field redaction as defense in depth for other diagnostic values.
+- Added a session-change subscription and bound it to the React Query cache. A failed refresh or formal tRPC `UNAUTHORIZED` response now clears the formal session and all cached CRM responses.
+- Kept the legacy OAuth redirect separate from the formal Supabase login gate.
+- Made malformed HTTP-200 sign-in responses clear any pre-existing session and return a stable auth error.
+- Documented the public browser `VITE_SUPABASE_URL` and publishable/anon key variables; the browser does not read `SUPABASE_AUTH_JWT`.
+
+### Legacy compatibility changes
+
+- Added one strict `parseLegacyNumericClientId` boundary used by Claims, Households, Organizations, Policies and Schedules.
+- Non-numeric formal IDs now produce a visible compatibility error and never become `null`, a numeric coercion or a silent no-op.
+- Optional organization contacts remain nullable only when the field is genuinely empty.
+
+### RED / GREEN coverage
+
+- Debug-log sentinel coverage proves bearer/JWT credentials, headers, bodies, identity values, addresses, banking data and URL query inputs do not reach the persisted payload.
+- Auth coverage proves malformed sign-in cleanup, refresh-loss notification, cache clearing and formal-versus-legacy unauthorized classification.
+- Legacy parsing coverage proves required/optional numeric behavior and explicit rejection of UUID values.
+
+Final round-2 verification:
+
+- focused: **5 files / 14 tests PASS**;
+- full regression: **24 files / 97 tests PASS**;
+- `npm.cmd run check`: PASS;
+- `npm.cmd run schema:validate`: PASS (27 tables, RLS baseline, synthetic seed);
+- `npm.cmd run build`: PASS;
+- changed-file Prettier and `git diff --check`: PASS;
+- secret scan: no committed secret values; only the empty documented `SUPABASE_AUTH_JWT=` placeholder remains.
+
+The pre-existing ignored `.manus-logs/networkRequests.log` was inspected read-only: no bearer/JWT credential was present, and the only Client 360 field hits were synthetic demo data. It was not deleted or rewritten. Future persisted network entries pass through the new final-disk stripping boundary.
+
+Fix round 2 commit subject: `fix: close formal CRM session leak boundaries` (the controller records the finalized SHA in the SDD ledger).
