@@ -97,11 +97,11 @@ const nextBirthday = (birthDate: string, now: Date) => {
   const [year, month, day] = birthDate.split("-").map(Number);
   if (![year, month, day].every(Number.isFinite)) return null;
   const local = taipeiParts(now);
-  let occurrence = taipeiMidnight(local.year, month, day);
-  if (occurrence.getTime() < now.getTime()) {
-    occurrence = taipeiMidnight(local.year + 1, month, day);
-  }
-  return occurrence.toISOString();
+  const occurrenceYear =
+    month < local.month || (month === local.month && day < local.day)
+      ? local.year + 1
+      : local.year;
+  return taipeiMidnight(occurrenceYear, month, day).toISOString();
 };
 
 const isInWindow = (
@@ -115,6 +115,11 @@ const isInWindow = (
     timestamp < window.end.getTime()
   );
 };
+
+const isDateInWindow = (
+  date: string,
+  window: ReturnType<typeof summaryWindow>
+) => date >= taipeiDateString(window.now) && date <= window.endDate;
 
 const openClaimFilter = `not.in.(${CLOSED_CASE_STATUSES.join(",")})`;
 
@@ -255,7 +260,8 @@ export class SupabaseDashboardRepository implements DashboardRepository {
       ...birthdays.flatMap(row => {
         if (!row.birth_date) return [];
         const dueAt = nextBirthday(row.birth_date, window.now);
-        return dueAt && isInWindow(dueAt, window)
+        return dueAt &&
+          isDateInWindow(taipeiDateString(new Date(dueAt)), window)
           ? [
               {
                 id: `birthday:${row.id}`,
@@ -304,7 +310,7 @@ export class SupabaseDashboardRepository implements DashboardRepository {
           number,
         ];
         const dueAt = taipeiMidnight(...date).toISOString();
-        return isInWindow(dueAt, window)
+        return isDateInWindow(row.expiry_date, window)
           ? [
               {
                 id: `policy:${row.id}`,
@@ -323,7 +329,7 @@ export class SupabaseDashboardRepository implements DashboardRepository {
           number,
         ];
         const dueAt = taipeiMidnight(...date).toISOString();
-        return isInWindow(dueAt, window)
+        return isDateInWindow(row.expected_completion_on, window)
           ? [
               {
                 id: `claim:${row.id}`,

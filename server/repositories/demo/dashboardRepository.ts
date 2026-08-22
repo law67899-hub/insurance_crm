@@ -27,6 +27,11 @@ const taipeiParts = (value: Date) => {
 const taipeiMidnight = (year: number, month: number, day: number) =>
   new Date(Date.UTC(year, month - 1, day) - 8 * 60 * 60 * 1000);
 
+const taipeiDateString = (value: Date) => {
+  const { year, month, day } = taipeiParts(value);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
 const summaryWindow = (nowValue: string) => {
   const now = new Date(nowValue);
   const local = taipeiParts(now);
@@ -38,8 +43,13 @@ const summaryWindow = (nowValue: string) => {
     endLocal.getUTCMonth() + 1,
     endLocal.getUTCDate()
   );
-  return { now, end };
+  return { now, end, endDate: taipeiDateString(new Date(end.getTime() - 1)) };
 };
+
+const isDateInWindow = (
+  date: string,
+  window: ReturnType<typeof summaryWindow>
+) => date >= taipeiDateString(window.now) && date <= window.endDate;
 
 const isInWindow = (
   value: string,
@@ -57,11 +67,11 @@ const nextBirthday = (birthDate: string, now: Date) => {
   const [year, month, day] = birthDate.split("-").map(Number);
   if (![year, month, day].every(Number.isFinite)) return null;
   const local = taipeiParts(now);
-  let occurrence = taipeiMidnight(local.year, month, day);
-  if (occurrence.getTime() < now.getTime()) {
-    occurrence = taipeiMidnight(local.year + 1, month, day);
-  }
-  return occurrence.toISOString();
+  const occurrenceYear =
+    month < local.month || (month === local.month && day < local.day)
+      ? local.year + 1
+      : local.year;
+  return taipeiMidnight(occurrenceYear, month, day).toISOString();
 };
 
 export type DemoDashboardRepositoryOptions = {
@@ -92,7 +102,8 @@ export class DemoDashboardRepository implements DashboardRepository {
       ...activeClients.flatMap(client => {
         if (!client.client.birthDate) return [];
         const dueAt = nextBirthday(client.client.birthDate, window.now);
-        return dueAt && isInWindow(dueAt, window)
+        return dueAt &&
+          isDateInWindow(taipeiDateString(new Date(dueAt)), window)
           ? [
               {
                 id: `birthday:${client.client.id}`,

@@ -94,6 +94,24 @@ describe("demo operational dashboard repository", () => {
       upcoming: [],
     });
   });
+
+  it("keeps a birthday on the current Taipei calendar day in the window", async () => {
+    const store = emptyStore();
+    store.clients.set("1", client("1", "1990-08-12"));
+    const repository = createDemoDashboardRepository({ session, store });
+
+    await expect(
+      repository.summary({ now: "2026-08-12T04:00:00.000Z" })
+    ).resolves.toMatchObject({
+      upcoming: [
+        {
+          id: "birthday:1",
+          kind: "birthday",
+          dueAt: "2026-08-11T16:00:00.000Z",
+        },
+      ],
+    });
+  });
 });
 
 describe("Supabase operational dashboard repository", () => {
@@ -194,5 +212,63 @@ describe("Supabase operational dashboard repository", () => {
     await expect(repository.summary({ now })).rejects.toMatchObject({
       code: "UPSTREAM_UNAVAILABLE",
     });
+  });
+
+  it("keeps birthday, policy expiry, and claim dates due today in Taipei", async () => {
+    const repository = createSupabaseDashboardRepository({
+      session,
+      url: "https://example.supabase.co",
+      anonKey: "anon-test-key",
+      fetcher: async (input, init) => {
+        if (init?.method === "HEAD") {
+          return new Response(null, {
+            status: 200,
+            headers: { "content-range": "0-0/0" },
+          });
+        }
+        const url = String(input);
+        if (url.includes("/clients")) {
+          return json([
+            {
+              id: "00000000-0000-4000-8000-000000000010",
+              birth_date: "1990-08-12",
+            },
+          ]);
+        }
+        if (url.includes("/policies")) {
+          return json([
+            {
+              id: "00000000-0000-4000-8000-000000000030",
+              expiry_date: "2026-08-12",
+            },
+          ]);
+        }
+        if (url.includes("/service_cases")) {
+          return json([
+            {
+              id: "00000000-0000-4000-8000-000000000040",
+              client_id: "00000000-0000-4000-8000-000000000010",
+              expected_completion_on: "2026-08-12",
+            },
+          ]);
+        }
+        return json([]);
+      },
+    });
+
+    const result = await repository.summary({
+      now: "2026-08-12T04:00:00.000Z",
+    });
+
+    expect(result.upcoming.map(item => item.kind)).toEqual([
+      "birthday",
+      "policy_expiry",
+      "claim",
+    ]);
+    expect(result.upcoming.map(item => item.dueAt)).toEqual([
+      "2026-08-11T16:00:00.000Z",
+      "2026-08-11T16:00:00.000Z",
+      "2026-08-11T16:00:00.000Z",
+    ]);
   });
 });
