@@ -20,6 +20,8 @@ type RequestOptions = {
   schema?: z.ZodTypeAny;
 };
 
+type CountOptions = Pick<RequestOptions, "search">;
+
 const normalizeUrl = (url: string) => url.trim().replace(/\/$/, "");
 
 const codeFromUpstream = (value: unknown): RepositoryErrorCode | null => {
@@ -155,6 +157,56 @@ export class SupabaseHttpClient {
         cause
       );
     }
+  }
+
+  /**
+   * Read an exact PostgREST count without downloading the source rows.  The
+   * request still carries only the caller's session token and filters remain
+   * the repository's explicit responsibility.
+   */
+  async count(resource: string, options: CountOptions = {}): Promise<number> {
+    const url = new URL(`${this.url}/rest/v1/${resource}`);
+    for (const [key, value] of Object.entries(options.search ?? {})) {
+      if (value !== undefined) url.searchParams.set(key, value);
+    }
+
+    let response: Response;
+    try {
+      response = await this.fetcher(url, {
+        method: "HEAD",
+        headers: {
+          apikey: this.anonKey,
+          authorization: `Bearer ${this.session.accessToken}`,
+          accept: "application/json",
+          prefer: "count=exact",
+        },
+      });
+    } catch (cause) {
+      throw new RepositoryError(
+        "UPSTREAM_UNAVAILABLE",
+        "UPSTREAM_UNAVAILABLE",
+        cause
+      );
+    }
+
+    if (!response.ok) {
+      const upstreamCode = await readSafeError(response);
+      throw new RepositoryError(
+        upstreamCode ?? codeFromStatus(response.status),
+        upstreamCode ?? codeFromStatus(response.status),
+        undefined,
+        response.status
+      );
+    }
+
+    const range = response.headers.get("content-range");
+    const match = range?.match(/^(?:\d+-\d+|\*)\/(\d+)$/);
+    if (!match) throw new RepositoryError("UPSTREAM_UNAVAILABLE");
+    const count = Number(match[1]);
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new RepositoryError("UPSTREAM_UNAVAILABLE");
+    }
+    return count;
   }
 
   rpc<T>(

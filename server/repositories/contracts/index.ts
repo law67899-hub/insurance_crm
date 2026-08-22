@@ -1,6 +1,7 @@
 import type { CrmSession } from "../../auth/crmSession";
 import type { ClientRepository } from "./clientRepository";
 import type { InteractionRepository } from "./interactionRepository";
+import type { DashboardRepository } from "./dashboardRepository";
 
 export type {
   ClientRepositorySaveInput,
@@ -8,6 +9,7 @@ export type {
   Client360Update,
 } from "./clientRepository";
 export type { InteractionCreate } from "./interactionRepository";
+export type { DashboardRepository } from "./dashboardRepository";
 
 export type CrmRepositoryProvider = "demo" | "supabase";
 export type CrmConfiguredProvider =
@@ -32,6 +34,8 @@ export type CrmRepositories = CrmRepositoryContext & {
   /** Explicit aliases keep the provider boundary readable to later services. */
   clientRepository: ClientRepository;
   interactionRepository: InteractionRepository;
+  dashboard: DashboardRepository;
+  dashboardRepository: DashboardRepository;
 };
 
 export type RepositoryFactory<T extends CrmRepositories = CrmRepositories> = (

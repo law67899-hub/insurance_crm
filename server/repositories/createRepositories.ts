@@ -5,12 +5,14 @@ import {
   type DemoClientRepositoryOptions,
 } from "./demo/clientRepository";
 import { createDemoInteractionRepository } from "./demo/interactionRepository";
+import { createDemoDashboardRepository } from "./demo/dashboardRepository";
 import { createDemoRepositoryStore } from "./demo/store";
 import {
   createSupabaseClientRepository,
   type SupabaseClientRepositoryOptions,
 } from "./supabase/clientRepository";
 import { createSupabaseInteractionRepository } from "./supabase/interactionRepository";
+import { createSupabaseDashboardRepository } from "./supabase/dashboardRepository";
 import {
   type CrmConfiguredProvider,
   type CrmRepositories,
@@ -58,12 +60,18 @@ export const createDemoRepositories = (
     session: context.session,
     store,
   });
+  const dashboard = createDemoDashboardRepository({
+    session: context.session,
+    store,
+  });
   return {
     ...context,
     clients,
     interactions,
     clientRepository: clients,
     interactionRepository: interactions,
+    dashboard,
+    dashboardRepository: dashboard,
   };
 };
 
@@ -100,12 +108,15 @@ export const createSupabaseRepositories = (
   };
   const clients = createSupabaseClientRepository(options);
   const interactions = createSupabaseInteractionRepository(options);
+  const dashboard = createSupabaseDashboardRepository(options);
   return {
     ...context,
     clients,
     interactions,
     clientRepository: clients,
     interactionRepository: interactions,
+    dashboard,
+    dashboardRepository: dashboard,
   };
 };
 
