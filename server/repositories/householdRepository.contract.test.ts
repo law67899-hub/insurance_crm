@@ -54,7 +54,6 @@ describe("formal household tree repositories", () => {
               id: "00000000-0000-4000-8000-000000000100",
               name: "王家",
               head_client_id: "00000000-0000-4000-8000-000000000010",
-              notes: null,
             },
           ]);
         }
@@ -64,19 +63,16 @@ describe("formal household tree repositories", () => {
               household_id: "00000000-0000-4000-8000-000000000100",
               client_id: "00000000-0000-4000-8000-000000000030",
               relation_to_head: "child",
-              notes: null,
             },
             {
               household_id: "00000000-0000-4000-8000-000000000100",
               client_id: "00000000-0000-4000-8000-000000000010",
               relation_to_head: "self",
-              notes: null,
             },
             {
               household_id: "00000000-0000-4000-8000-000000000100",
               client_id: "00000000-0000-4000-8000-000000000020",
               relation_to_head: "spouse",
-              notes: null,
             },
           ]);
         }
@@ -128,6 +124,16 @@ describe("formal household tree repositories", () => {
         .find(request => request.url.pathname.endsWith("/clients"))
         ?.url.searchParams.get("deleted_at")
     ).toBe("is.null");
+    const memberRequest = requests.find(request =>
+      request.url.pathname.endsWith("/household_members")
+    );
+    expect(memberRequest?.url.searchParams.get("valid_from")).toMatch(
+      /^lte\.\d{4}-\d{2}-\d{2}$/
+    );
+    expect(memberRequest?.url.searchParams.get("or")).toMatch(
+      /^\(valid_to\.is\.null,valid_to\.gte\.\d{4}-\d{2}-\d{2}\)$/
+    );
+    expect(tree).not.toHaveProperty("notes");
   });
 
   it("rejects malformed upstream member rows instead of inventing a relationship", async () => {
@@ -143,7 +149,6 @@ describe("formal household tree repositories", () => {
               id: "00000000-0000-4000-8000-000000000100",
               name: "王家",
               head_client_id: "00000000-0000-4000-8000-000000000010",
-              notes: null,
             },
           ]);
         }
@@ -153,7 +158,6 @@ describe("formal household tree repositories", () => {
               household_id: "00000000-0000-4000-8000-000000000100",
               client_id: "00000000-0000-4000-8000-000000000010",
               relation_to_head: "not-a-relationship",
-              notes: null,
             },
           ]);
         }
@@ -171,7 +175,6 @@ describe("formal household tree repositories", () => {
       id: "00000000-0000-4000-8000-000000000100",
       name: "已刪除王家",
       head_client_id: "00000000-0000-4000-8000-000000000010",
-      notes: null,
     };
     const repository = createSupabaseHouseholdRepository({
       session,

@@ -37,7 +37,29 @@ export type HouseholdTreeView = {
   same: HouseholdMemberView[];
   below: HouseholdMemberView[];
   other: HouseholdMemberView[];
+  aboveGroups: Array<{
+    label: "祖父母" | "父母";
+    members: HouseholdMemberView[];
+  }>;
+  belowGroups: Array<{
+    label: "子女" | "孫子女";
+    members: HouseholdMemberView[];
+  }>;
 };
+
+const generationGroups = <T extends HouseholdMemberView>(
+  members: T[],
+  definitions: Array<{ relation: HouseholdRelation; label: string }>
+) =>
+  definitions
+    .map(definition => ({
+      label: definition.label,
+      members: members.filter(
+        member =>
+          member.relationshipLabel === relationshipLabels[definition.relation]
+      ),
+    }))
+    .filter(group => group.members.length > 0);
 
 export function toHouseholdTreeView(tree: HouseholdTreeDto): HouseholdTreeView {
   const head =
@@ -63,10 +85,20 @@ export function toHouseholdTreeView(tree: HouseholdTreeDto): HouseholdTreeView {
     else lanes.other.push(toMemberView(node));
   }
 
+  const above = lanes.above;
+  const below = lanes.below;
   return {
     id: tree.id,
     title: tree.name,
     center: toMemberView(head),
     ...lanes,
+    aboveGroups: generationGroups(above, [
+      { relation: "grandparent", label: "祖父母" },
+      { relation: "parent", label: "父母" },
+    ]) as HouseholdTreeView["aboveGroups"],
+    belowGroups: generationGroups(below, [
+      { relation: "child", label: "子女" },
+      { relation: "grandchild", label: "孫子女" },
+    ]) as HouseholdTreeView["belowGroups"],
   };
 }

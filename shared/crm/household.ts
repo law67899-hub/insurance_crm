@@ -46,7 +46,6 @@ export const householdTreeSchema = z
     id: crmIdSchema,
     name: z.string().trim().min(1),
     headClientId: crmIdSchema,
-    notes: z.string().nullable(),
     nodes: z.array(householdTreeNodeSchema),
     edges: z.array(householdTreeEdgeSchema),
   })

@@ -20,7 +20,6 @@ const householdRowsSchema = z.array(
       id: idSchema,
       name: z.string().trim().min(1),
       head_client_id: idSchema,
-      notes: z.string().nullable(),
     })
     .strict()
 );
@@ -30,7 +29,6 @@ const memberRowsSchema = z.array(
       household_id: idSchema,
       client_id: idSchema,
       relation_to_head: householdRelationSchema,
-      notes: z.string().nullable(),
     })
     .strict()
 );
@@ -72,6 +70,20 @@ const relationOrder: Record<HouseholdRelation, number> = {
 
 const inFilter = (ids: string[]) => `in.(${ids.join(",")})`;
 
+const taipeiToday = () => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (kind: "year" | "month" | "day") =>
+    parts.find(part => part.type === kind)?.value;
+  const [year, month, day] = [value("year"), value("month"), value("day")];
+  if (!year || !month || !day) throw new Error("CRM_TAIPEI_DATE_UNAVAILABLE");
+  return `${year}-${month}-${day}`;
+};
+
 export class SupabaseHouseholdRepository implements HouseholdRepository {
   private readonly http: SupabaseHttpClient;
 
@@ -87,7 +99,7 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
       z.infer<typeof householdRowsSchema>
     >("households", {
       search: {
-        select: "id,name,head_client_id,notes",
+        select: "id,name,head_client_id",
         workspace_id: workspace,
         deleted_at: "is.null",
         ...(parsed.data.search
@@ -109,7 +121,7 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
       z.infer<typeof householdRowsSchema>
     >("households", {
       search: {
-        select: "id,name,head_client_id,notes",
+        select: "id,name,head_client_id",
         workspace_id: workspace,
         deleted_at: "is.null",
         id: `eq.${parsedId.data}`,
@@ -128,13 +140,16 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
   ): Promise<HouseholdTreeDto[]> {
     if (households.length === 0) return [];
     const householdIds = households.map(row => row.id);
+    const today = taipeiToday();
     const memberRows = await this.http.request<
       z.infer<typeof memberRowsSchema>
     >("household_members", {
       search: {
-        select: "household_id,client_id,relation_to_head,notes",
+        select: "household_id,client_id,relation_to_head",
         workspace_id: workspace,
         household_id: inFilter(householdIds),
+        valid_from: `lte.${today}`,
+        or: `(valid_to.is.null,valid_to.gte.${today})`,
         order: "household_id.asc,relation_to_head.asc,client_id.asc",
       },
       schema: memberRowsSchema,
@@ -207,7 +222,6 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
             id: household.id,
             name: household.name,
             headClientId: household.head_client_id,
-            notes: household.notes,
             nodes,
             edges: memberRowsForHousehold.map(member => ({
               id: `household-member:${household.id}:${member.client_id}`,

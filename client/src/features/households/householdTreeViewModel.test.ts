@@ -6,7 +6,6 @@ const tree: HouseholdTreeDto = {
   id: "household-demo",
   name: "王小明家戶",
   headClientId: "client-head",
-  notes: null,
   nodes: [
     {
       clientId: "client-grandparent",
@@ -89,6 +88,14 @@ describe("household tree view model", () => {
       ],
       other: [{ name: "林監護人", relationshipLabel: "監護人" }],
     });
+    expect(result.aboveGroups).toMatchObject([
+      { label: "祖父母", members: [{ name: "王祖母" }] },
+      { label: "父母", members: [{ name: "王爸爸" }] },
+    ]);
+    expect(result.belowGroups).toMatchObject([
+      { label: "子女", members: [{ name: "王小宇" }] },
+      { label: "孫子女", members: [{ name: "王小孫" }] },
+    ]);
   });
 
   it("does not duplicate the household head in another generation", () => {

@@ -86,7 +86,6 @@ export class DemoHouseholdRepository implements HouseholdRepository {
       id: syntheticHouseholdId,
       name: `${head.client.name}家戶`,
       headClientId: head.client.id,
-      notes: null,
       nodes: members.map(member => ({
         clientId: member.client.client.id,
         name: member.client.client.name,

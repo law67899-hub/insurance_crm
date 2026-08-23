@@ -24,10 +24,12 @@ const Generation = ({
   label,
   members,
   emptyLabel,
+  groups,
 }: {
   label: string;
   members: HouseholdTreeView["above"];
   emptyLabel: string;
+  groups?: Array<{ label: string; members: HouseholdTreeView["above"] }>;
 }) => (
   <section aria-label={label} className="space-y-3">
     <div className="flex items-center gap-3">
@@ -37,10 +39,27 @@ const Generation = ({
       <div className="h-px flex-1 bg-border" />
     </div>
     {members.length ? (
-      <div className="flex flex-wrap justify-center gap-3">
-        {members.map(member => (
-          <MemberCard key={member.clientId} member={member} />
-        ))}
+      <div className="space-y-4">
+        {groups?.length ? (
+          groups.map(group => (
+            <div key={group.label} className="space-y-2">
+              <p className="text-center text-xs font-medium text-muted-foreground">
+                {group.label}
+              </p>
+              <div className="flex flex-wrap justify-center gap-3">
+                {group.members.map(member => (
+                  <MemberCard key={member.clientId} member={member} />
+                ))}
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="flex flex-wrap justify-center gap-3">
+            {members.map(member => (
+              <MemberCard key={member.clientId} member={member} />
+            ))}
+          </div>
+        )}
       </div>
     ) : (
       <p className="text-center text-sm text-muted-foreground">{emptyLabel}</p>
@@ -64,6 +83,7 @@ export function HouseholdTree({ tree }: HouseholdTreeProps) {
           label="上一代"
           members={view.above}
           emptyLabel="尚未記錄上一代關係"
+          groups={view.aboveGroups}
         />
 
         <div className="mx-auto h-5 w-px bg-border" aria-hidden="true" />
@@ -104,6 +124,7 @@ export function HouseholdTree({ tree }: HouseholdTreeProps) {
           label="下一代"
           members={view.below}
           emptyLabel="尚未記錄下一代關係"
+          groups={view.belowGroups}
         />
         {view.other.length ? (
           <Generation label="其他關係" members={view.other} emptyLabel="" />
