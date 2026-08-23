@@ -29,6 +29,8 @@ const memberRowsSchema = z.array(
       household_id: idSchema,
       client_id: idSchema,
       relation_to_head: householdRelationSchema,
+      valid_from: z.iso.date().nullable(),
+      valid_to: z.iso.date().nullable(),
     })
     .strict()
 );
@@ -83,6 +85,13 @@ const taipeiToday = () => {
   if (!year || !month || !day) throw new Error("CRM_TAIPEI_DATE_UNAVAILABLE");
   return `${year}-${month}-${day}`;
 };
+
+const isActiveOn = (
+  member: z.infer<typeof memberRowsSchema>[number],
+  today: string
+) =>
+  (member.valid_from === null || member.valid_from <= today) &&
+  (member.valid_to === null || member.valid_to >= today);
 
 export class SupabaseHouseholdRepository implements HouseholdRepository {
   private readonly http: SupabaseHttpClient;
@@ -145,11 +154,10 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
       z.infer<typeof memberRowsSchema>
     >("household_members", {
       search: {
-        select: "household_id,client_id,relation_to_head",
+        select: "household_id,client_id,relation_to_head,valid_from,valid_to",
         workspace_id: workspace,
         household_id: inFilter(householdIds),
-        valid_from: `lte.${today}`,
-        or: `(valid_to.is.null,valid_to.gte.${today})`,
+        and: `(or(valid_from.is.null,valid_from.lte.${today}),or(valid_to.is.null,valid_to.gte.${today}))`,
         order: "household_id.asc,relation_to_head.asc,client_id.asc",
       },
       schema: memberRowsSchema,
@@ -177,7 +185,9 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
       string,
       z.infer<typeof memberRowsSchema>
     >();
-    for (const member of memberRows) {
+    for (const member of memberRows.filter(member =>
+      isActiveOn(member, today)
+    )) {
       const existing = membersByHousehold.get(member.household_id) ?? [];
       existing.push(member);
       membersByHousehold.set(member.household_id, existing);
