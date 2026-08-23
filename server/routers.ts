@@ -13,6 +13,7 @@ import { clientsRouter } from "./routers/clientsRouter";
 import { client360Router } from "./routers/client360Router";
 import { interactionsRouter } from "./routers/interactionsRouter";
 import { dashboardRouter } from "./routers/dashboardRouter";
+import { householdsRouter } from "./routers/householdsRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -42,6 +43,7 @@ export const appRouter = router({
   client360: client360Router,
   interactions: interactionsRouter,
   dashboard: dashboardRouter,
+  households: householdsRouter,
 
   policies: router({
     listByClient: protectedProcedure

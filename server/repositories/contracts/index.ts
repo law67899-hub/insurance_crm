@@ -2,6 +2,7 @@ import type { CrmSession } from "../../auth/crmSession";
 import type { ClientRepository } from "./clientRepository";
 import type { InteractionRepository } from "./interactionRepository";
 import type { DashboardRepository } from "./dashboardRepository";
+import type { HouseholdRepository } from "./householdRepository";
 
 export type {
   ClientRepositorySaveInput,
@@ -10,6 +11,7 @@ export type {
 } from "./clientRepository";
 export type { InteractionCreate } from "./interactionRepository";
 export type { DashboardRepository } from "./dashboardRepository";
+export type { HouseholdRepository } from "./householdRepository";
 
 export type CrmRepositoryProvider = "demo" | "supabase";
 export type CrmConfiguredProvider =
@@ -36,6 +38,8 @@ export type CrmRepositories = CrmRepositoryContext & {
   interactionRepository: InteractionRepository;
   dashboard: DashboardRepository;
   dashboardRepository: DashboardRepository;
+  households: HouseholdRepository;
+  householdRepository: HouseholdRepository;
 };
 
 export type RepositoryFactory<T extends CrmRepositories = CrmRepositories> = (

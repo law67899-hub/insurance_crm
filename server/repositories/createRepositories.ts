@@ -6,6 +6,7 @@ import {
 } from "./demo/clientRepository";
 import { createDemoInteractionRepository } from "./demo/interactionRepository";
 import { createDemoDashboardRepository } from "./demo/dashboardRepository";
+import { createDemoHouseholdRepository } from "./demo/householdRepository";
 import { createDemoRepositoryStore } from "./demo/store";
 import {
   createSupabaseClientRepository,
@@ -13,6 +14,7 @@ import {
 } from "./supabase/clientRepository";
 import { createSupabaseInteractionRepository } from "./supabase/interactionRepository";
 import { createSupabaseDashboardRepository } from "./supabase/dashboardRepository";
+import { createSupabaseHouseholdRepository } from "./supabase/householdRepository";
 import {
   type CrmConfiguredProvider,
   type CrmRepositories,
@@ -64,6 +66,10 @@ export const createDemoRepositories = (
     session: context.session,
     store,
   });
+  const households = createDemoHouseholdRepository({
+    session: context.session,
+    store,
+  });
   return {
     ...context,
     clients,
@@ -72,6 +78,8 @@ export const createDemoRepositories = (
     interactionRepository: interactions,
     dashboard,
     dashboardRepository: dashboard,
+    households,
+    householdRepository: households,
   };
 };
 
@@ -109,6 +117,7 @@ export const createSupabaseRepositories = (
   const clients = createSupabaseClientRepository(options);
   const interactions = createSupabaseInteractionRepository(options);
   const dashboard = createSupabaseDashboardRepository(options);
+  const households = createSupabaseHouseholdRepository(options);
   return {
     ...context,
     clients,
@@ -117,6 +126,8 @@ export const createSupabaseRepositories = (
     interactionRepository: interactions,
     dashboard,
     dashboardRepository: dashboard,
+    households,
+    householdRepository: households,
   };
 };
 
