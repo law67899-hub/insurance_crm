@@ -13,5 +13,11 @@ if ($scriptText -notmatch "SUPABASE_AUTH_JWT is required") {
 if ($scriptText -notmatch "pre-authenticated synthetic staging Auth identity") {
     throw "STAGING ADAPTER SMOKE TEST FAILED: authenticated staging identity message is missing."
 }
+if ($scriptText -notmatch "New-SyntheticHousehold") {
+    throw "STAGING ADAPTER SMOKE TEST FAILED: synthetic household bootstrap is missing."
+}
+if ($scriptText -notmatch "households\.list") {
+    throw "STAGING ADAPTER SMOKE TEST FAILED: authenticated household tree route check is missing."
+}
 
 Write-Output "STAGING ADAPTER AUTH BOUNDARY TESTS PASSED"

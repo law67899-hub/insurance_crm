@@ -86,6 +86,77 @@ function Invoke-SupabaseHttp {
     }
 }
 
+function New-SyntheticClient {
+    param(
+        [hashtable]$Headers,
+        [string]$SupabaseUrl,
+        [string]$WorkspaceId,
+        [string]$RunId,
+        [string]$CodeSuffix,
+        [string]$FullName
+    )
+
+    $response = Invoke-SupabaseHttp -Method "POST" `
+        -Uri "$SupabaseUrl/rest/v1/clients" `
+        -Headers ($Headers + @{ "Content-Type" = "application/json"; Prefer = "return=representation" }) `
+        -Body @{
+            workspace_id = $WorkspaceId
+            client_code = "STG-SMOKE-$RunId-$CodeSuffix"
+            status = "active"
+            full_name = $FullName
+            source_system = "staging_smoke"
+            source_key = "$RunId-$CodeSuffix"
+            notes = "Synthetic staging smoke row; no real customer data."
+        }
+    $row = if ($response -is [array]) { $response[0] } else { $response }
+    $id = [string]$row.id
+    if ($id -notmatch "^[0-9a-fA-F-]{36}$") {
+        throw [InvalidOperationException]::new("staging synthetic client insert did not return a UUID for $CodeSuffix.")
+    }
+    return $id
+}
+
+function New-SyntheticHousehold {
+    param(
+        [hashtable]$Headers,
+        [string]$SupabaseUrl,
+        [string]$WorkspaceId,
+        [string]$RunId,
+        [string]$HeadClientId,
+        [string]$SpouseClientId,
+        [string]$ChildClientId
+    )
+
+    $householdResponse = Invoke-SupabaseHttp -Method "POST" `
+        -Uri "$SupabaseUrl/rest/v1/households" `
+        -Headers ($Headers + @{ "Content-Type" = "application/json"; Prefer = "return=representation" }) `
+        -Body @{
+            workspace_id = $WorkspaceId
+            name = "Synthetic Staging Household $RunId"
+            head_client_id = $HeadClientId
+        }
+    $householdRow = if ($householdResponse -is [array]) { $householdResponse[0] } else { $householdResponse }
+    $householdId = [string]$householdRow.id
+    if ($householdId -notmatch "^[0-9a-fA-F-]{36}$") {
+        throw [InvalidOperationException]::new("staging synthetic household insert did not return a UUID.")
+    }
+
+    $members = @(
+        @{ workspace_id = $WorkspaceId; household_id = $householdId; client_id = $HeadClientId; relation_to_head = "self" },
+        @{ workspace_id = $WorkspaceId; household_id = $householdId; client_id = $SpouseClientId; relation_to_head = "spouse" },
+        @{ workspace_id = $WorkspaceId; household_id = $householdId; client_id = $ChildClientId; relation_to_head = "child" }
+    )
+    $memberResponse = Invoke-SupabaseHttp -Method "POST" `
+        -Uri "$SupabaseUrl/rest/v1/household_members" `
+        -Headers ($Headers + @{ "Content-Type" = "application/json"; Prefer = "return=representation" }) `
+        -Body $members
+    $memberRows = if ($memberResponse -is [array]) { $memberResponse } else { @($memberResponse) }
+    if ($memberRows.Count -ne 3) {
+        throw [InvalidOperationException]::new("staging synthetic household member insert did not return three rows.")
+    }
+    return $householdId
+}
+
 function Restore-ProcessEnvironmentValue {
     param([string]$Name, [AllowNull()][string]$Value)
 
@@ -100,16 +171,19 @@ function Invoke-AdapterSmoke {
     param(
         [string]$Jwt,
         [string]$WorkspaceId,
-        [string]$ClientId
+        [string]$ClientId,
+        [string]$HouseholdId
     )
 
     $oldAuthJwt = [Environment]::GetEnvironmentVariable("SUPABASE_AUTH_JWT", "Process")
     $oldWorkspaceId = [Environment]::GetEnvironmentVariable("SUPABASE_WORKSPACE_ID", "Process")
     $oldSmokeClientId = [Environment]::GetEnvironmentVariable("STAGING_SMOKE_CLIENT_ID", "Process")
+    $oldSmokeHouseholdId = [Environment]::GetEnvironmentVariable("STAGING_SMOKE_HOUSEHOLD_ID", "Process")
     try {
         $env:SUPABASE_AUTH_JWT = $Jwt
         $env:SUPABASE_WORKSPACE_ID = $WorkspaceId
         $env:STAGING_SMOKE_CLIENT_ID = $ClientId
+        $env:STAGING_SMOKE_HOUSEHOLD_ID = $HouseholdId
         # Windows PowerShell promotes native stderr records to terminating
         # errors when ErrorActionPreference=Stop. npm may emit a harmless
         # node-linker warning on stderr, so capture the process exit code
@@ -130,13 +204,15 @@ function Invoke-AdapterSmoke {
         Restore-ProcessEnvironmentValue -Name "SUPABASE_AUTH_JWT" -Value $oldAuthJwt
         Restore-ProcessEnvironmentValue -Name "SUPABASE_WORKSPACE_ID" -Value $oldWorkspaceId
         Restore-ProcessEnvironmentValue -Name "STAGING_SMOKE_CLIENT_ID" -Value $oldSmokeClientId
+        Restore-ProcessEnvironmentValue -Name "STAGING_SMOKE_HOUSEHOLD_ID" -Value $oldSmokeHouseholdId
     }
 }
 
 function Invoke-WebsiteSmoke {
     param(
         [string]$Jwt,
-        [string]$WorkspaceId
+        [string]$WorkspaceId,
+        [string]$HouseholdId
     )
 
     $port = 3210
@@ -216,12 +292,25 @@ function Invoke-WebsiteSmoke {
             throw [InvalidOperationException]::new("unauthenticated clients.list was not blocked with 401/403.")
         }
 
+        $householdsInput = @{ json = @{} } | ConvertTo-Json -Compress
+        $householdsUrl = "$baseUrl/api/trpc/households.list?input=$([Uri]::EscapeDataString($householdsInput))"
+        $householdsResponse = Invoke-WebRequest `
+            -UseBasicParsing `
+            -Uri $householdsUrl `
+            -Headers @{ Authorization = "Bearer $Jwt" } `
+            -TimeoutSec 5
+        if ($householdsResponse.StatusCode -ne 200 -or
+            $householdsResponse.Content -notmatch [regex]::Escape($HouseholdId)) {
+            throw [InvalidOperationException]::new("authenticated households.list did not return the synthetic household tree.")
+        }
+
         Write-Output (ConvertTo-Json -Compress -InputObject ([ordered]@{
             status = "PASSED"
             websiteRoot = "passed"
             systemHealth = "passed"
             publicAuthMe = "passed"
             unauthenticatedClientsBlocked = "passed"
+            authenticatedHouseholdsList = "passed"
             port = $port
         }))
     } finally {
@@ -261,9 +350,9 @@ if ($Preview) {
         operations = @(
             "Use a pre-authenticated synthetic Supabase Auth JWT (no anonymous signup)",
             "Create an owner synthetic workspace",
-            "Create one staging smoke client",
-            "Read client and client 360 through the formal Supabase adapter",
-            "Start the local website and verify root, health, auth.me, and unauthenticated clients.list blocking"
+            "Create three staging smoke clients and one synthetic household with self/spouse/child members",
+            "Read client, client 360, and household tree through the formal Supabase adapters",
+            "Start the local website and verify root, health, auth.me, authenticated households.list, and unauthenticated clients.list blocking"
         )
         notion = "read-only; no Notion operation"
         realCustomerData = $false
@@ -309,30 +398,15 @@ try {
         Stop-StagingSmoke "staging workspace bootstrap did not return a UUID."
     }
 
-    $clientCode = "STG-SMOKE-$runId"
-    $clientResponse = Invoke-SupabaseHttp -Method "POST" `
-        -Uri "$supabaseUrl/rest/v1/clients" `
-        -Headers ($userHeaders + @{ "Content-Type" = "application/json"; Prefer = "return=representation" }) `
-        -Body @{
-            workspace_id = $workspaceId
-            client_code = $clientCode
-            status = "active"
-            full_name = "Synthetic Staging Client"
-            source_system = "staging_smoke"
-            source_key = $runId
-            notes = "Synthetic staging smoke row; no real customer data."
-        }
-
-    $clientRow = if ($clientResponse -is [array]) { $clientResponse[0] } else { $clientResponse }
-    $clientId = [string]$clientRow.id
-    if ($clientId -notmatch "^[0-9a-fA-F-]{36}$") {
-        Stop-StagingSmoke "staging synthetic client insert did not return a UUID."
-    }
+    $headClientId = New-SyntheticClient -Headers $userHeaders -SupabaseUrl $supabaseUrl -WorkspaceId $workspaceId -RunId $runId -CodeSuffix "HEAD" -FullName "Synthetic Staging Head"
+    $spouseClientId = New-SyntheticClient -Headers $userHeaders -SupabaseUrl $supabaseUrl -WorkspaceId $workspaceId -RunId $runId -CodeSuffix "SPOUSE" -FullName "Synthetic Staging Spouse"
+    $childClientId = New-SyntheticClient -Headers $userHeaders -SupabaseUrl $supabaseUrl -WorkspaceId $workspaceId -RunId $runId -CodeSuffix "CHILD" -FullName "Synthetic Staging Child"
+    $householdId = New-SyntheticHousehold -Headers $userHeaders -SupabaseUrl $supabaseUrl -WorkspaceId $workspaceId -RunId $runId -HeadClientId $headClientId -SpouseClientId $spouseClientId -ChildClientId $childClientId
 
     Write-Output "Running formal Supabase adapter smoke..."
-    Invoke-AdapterSmoke -Jwt $jwt -WorkspaceId $workspaceId -ClientId $clientId
+    Invoke-AdapterSmoke -Jwt $jwt -WorkspaceId $workspaceId -ClientId $headClientId -HouseholdId $householdId
     Write-Output "Running website route smoke..."
-    Invoke-WebsiteSmoke -Jwt $jwt -WorkspaceId $workspaceId
+    Invoke-WebsiteSmoke -Jwt $jwt -WorkspaceId $workspaceId -HouseholdId $householdId
 
     $timestamp = (Get-Date).ToUniversalTime().ToString("o")
     $lines = @(
@@ -342,7 +416,7 @@ try {
         "- Environment: staging",
         "- Project reference: $script:ProjectRef",
         "- Generated at (UTC): $timestamp",
-        "- Data mode: pre-authenticated staging test JWT, synthetic workspace, and synthetic client only",
+        "- Data mode: pre-authenticated staging test JWT, synthetic workspace, clients, and household only",
         "- No anonymous signup, email address, password, or other PII is used",
         "- Notion: read-only; no Notion operation is invoked",
         "- Real customer data: not used",
@@ -351,8 +425,10 @@ try {
         "",
         "- Pre-authenticated Supabase Auth JWT used without exposing it in output",
         "- Formal Supabase adapter listClients/getClient/getClient360: PASS",
+        "- Formal Supabase household list/get tree: PASS",
         "- Website root HTTP 200: PASS",
         "- Public system.health and auth.me routes: PASS",
+        "- Authenticated households.list returned the synthetic household: PASS",
         "- Unauthenticated clients.list rejected with 401/403: PASS",
         "",
         "The synthetic staging rows are retained for repeatable staging verification; they contain no real customer data."
