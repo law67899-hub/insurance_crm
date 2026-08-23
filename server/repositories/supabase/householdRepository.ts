@@ -89,6 +89,7 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
       search: {
         select: "id,name,head_client_id,notes",
         workspace_id: workspace,
+        deleted_at: "is.null",
         ...(parsed.data.search
           ? { name: `ilike.*${parsed.data.search}*` }
           : {}),
@@ -110,6 +111,7 @@ export class SupabaseHouseholdRepository implements HouseholdRepository {
       search: {
         select: "id,name,head_client_id,notes",
         workspace_id: workspace,
+        deleted_at: "is.null",
         id: `eq.${parsedId.data}`,
         limit: "1",
       },

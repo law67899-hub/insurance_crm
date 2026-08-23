@@ -165,4 +165,32 @@ describe("formal household tree repositories", () => {
       code: "UPSTREAM_UNAVAILABLE",
     });
   });
+
+  it("excludes deleted households from list and treats a deleted household as not found", async () => {
+    const deletedHousehold = {
+      id: "00000000-0000-4000-8000-000000000100",
+      name: "已刪除王家",
+      head_client_id: "00000000-0000-4000-8000-000000000010",
+      notes: null,
+    };
+    const repository = createSupabaseHouseholdRepository({
+      session,
+      url: "https://example.supabase.co",
+      anonKey: "anon-test-key",
+      fetcher: async input => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/households")) {
+          return url.searchParams.get("deleted_at") === "is.null"
+            ? json([])
+            : json([deletedHousehold]);
+        }
+        return json([]);
+      },
+    });
+
+    await expect(repository.list({ limit: 50 })).resolves.toEqual([]);
+    await expect(repository.get(deletedHousehold.id)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
 });

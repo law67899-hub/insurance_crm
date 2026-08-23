@@ -27,4 +27,13 @@ describe("household service", () => {
     });
     expect(list).not.toHaveBeenCalled();
   });
+
+  it("maps a missing household to NOT_FOUND", async () => {
+    const get = vi.fn().mockRejectedValue({ code: "NOT_FOUND" });
+    const service = createHouseholdService({ households: { get } } as never);
+
+    await expect(
+      service.get(session, "00000000-0000-4000-8000-000000000001")
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
 });
