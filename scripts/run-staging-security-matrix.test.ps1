@@ -77,6 +77,7 @@ Assert-Condition ($preview.Json -match "pg_temp") "preview must identify session
 Assert-Condition ($preview.Json -match "0007_advisor_security_hardening_test.sql") "preview must include the Advisor hardening regression test"
 Assert-Condition ($preview.Json -match "0008_advisor_private_rpc_boundaries_test.sql") "preview must include the private RPC boundary regression test"
 Assert-Condition ($preview.Json -match "0009_client360_operational_test.sql") "preview must include the Client 360 operational regression test"
+Assert-Condition ($preview.Json -match "0010_message_library_security_test.sql") "preview must include the message library security regression test"
 Assert-Condition ($preview.Json -notmatch "db reset|seed|import|notion") "preview must not include reset, seed, import, or Notion operations"
 Assert-Condition ($preview.Json -notmatch "TEST_ACCESS_TOKEN|TEST_ANON_KEY|abababab") "preview must not leak secret sentinel values"
 

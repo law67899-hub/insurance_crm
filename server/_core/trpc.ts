@@ -34,6 +34,9 @@ export const ownerWriteProcedure = readProcedure.use(({ ctx, next }) => {
   return next({ ctx });
 });
 
+/** Owner-only procedure alias used by owner-scoped import and library routes. */
+export const ownerProcedure = ownerWriteProcedure;
+
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;
 

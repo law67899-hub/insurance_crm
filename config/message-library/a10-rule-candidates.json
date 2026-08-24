@@ -1,0 +1,186 @@
+[
+  {
+    "rule_key": "a10-birthday-soon",
+    "trigger_type": "client",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "birthdayWithinDays",
+          "op": "lte",
+          "value": 7
+        }
+      ]
+    },
+    "book_code": "A2",
+    "chapter": null,
+    "section": null,
+    "priority": 10,
+    "reason_template": "客戶生日接近，建議使用生日祝福話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-policy-expiry",
+    "trigger_type": "reminder",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "reminderType",
+          "op": "eq",
+          "value": "policy_expiry"
+        }
+      ]
+    },
+    "book_code": "A4",
+    "chapter": null,
+    "section": null,
+    "priority": 20,
+    "reason_template": "保單期限提醒，建議使用保單服務話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-premium-payment",
+    "trigger_type": "reminder",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "reminderType",
+          "op": "eq",
+          "value": "premium_payment"
+        }
+      ]
+    },
+    "book_code": "A4",
+    "chapter": null,
+    "section": null,
+    "priority": 21,
+    "reason_template": "保費繳交提醒，建議使用保單服務話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-claim-stage",
+    "trigger_type": "claim",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "claimStage",
+          "op": "present"
+        }
+      ]
+    },
+    "book_code": "A3",
+    "chapter": null,
+    "section": null,
+    "priority": 10,
+    "reason_template": "客戶有理賠流程紀錄，建議使用理賠關懷話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-manual-disaster",
+    "trigger_type": "manual_event",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "manualEventType",
+          "op": "in",
+          "value": [
+            "earthquake",
+            "typhoon",
+            "flood",
+            "other"
+          ]
+        }
+      ]
+    },
+    "book_code": "A5",
+    "chapter": null,
+    "section": null,
+    "priority": 10,
+    "reason_template": "已由使用者明確選擇天災事件，建議使用時事關懷話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-active-referral",
+    "trigger_type": "client",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "clientStatus",
+          "op": "eq",
+          "value": "active"
+        }
+      ]
+    },
+    "book_code": "A6",
+    "chapter": null,
+    "section": null,
+    "priority": 80,
+    "reason_template": "既有客戶關係可評估轉介紹經營話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-prospect-outreach",
+    "trigger_type": "client",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "clientStatus",
+          "op": "eq",
+          "value": "prospect"
+        }
+      ]
+    },
+    "book_code": "A7",
+    "chapter": null,
+    "section": null,
+    "priority": 30,
+    "reason_template": "客戶目前為潛在客戶，建議使用陌生開發話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-organization-b2b",
+    "trigger_type": "organization",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "organizationContext",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    "book_code": "A8",
+    "chapter": null,
+    "section": null,
+    "priority": 10,
+    "reason_template": "目前為企業客戶情境，建議使用企業團險話術。",
+    "is_active": false
+  },
+  {
+    "rule_key": "a10-confirmed-female",
+    "trigger_type": "client",
+    "conditions": {
+      "version": 1,
+      "all": [
+        {
+          "field": "genderConfirmed",
+          "op": "eq",
+          "value": "female"
+        }
+      ]
+    },
+    "book_code": "A9",
+    "chapter": null,
+    "section": null,
+    "priority": 40,
+    "reason_template": "客戶資料已明確標示為女性，可評估女性客戶專屬話術。",
+    "is_active": false
+  }
+]

@@ -1,7 +1,12 @@
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
+import {
+  ownerProcedure,
+  publicProcedure,
+  router,
+  protectedProcedure,
+} from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
 import { TRPCError } from "@trpc/server";
@@ -14,6 +19,22 @@ import { client360Router } from "./routers/client360Router";
 import { interactionsRouter } from "./routers/interactionsRouter";
 import { dashboardRouter } from "./routers/dashboardRouter";
 import { householdsRouter } from "./routers/householdsRouter";
+import {
+  MESSAGE_BOOK_CODES,
+  applyMessageLibraryImport,
+  approveMessageLibraryImport,
+  getMessageLibraryGuide,
+  getMessageLibraryImport,
+  getMessageScript,
+  listMessageLibraryGuides,
+  listMessageLibraryRules,
+  listMessageScripts,
+  markMessageScriptUsed,
+  previewMessageLibraryImport,
+  reviewMessageLibraryRule,
+  setMessageScriptFavorite,
+} from "./messageLibrary";
+import { recommendMessages } from "./messageLibraryRecommendation";
 
 export const appRouter = router({
   system: systemRouter,
@@ -44,6 +65,105 @@ export const appRouter = router({
   interactions: interactionsRouter,
   dashboard: dashboardRouter,
   households: householdsRouter,
+
+  /** Owner-only CRM message library and reviewed import workflow. */
+  messageScriptImports: router({
+    preview: ownerProcedure.mutation(() => previewMessageLibraryImport()),
+
+    get: ownerProcedure
+      .input(z.object({ importRunId: z.string().uuid() }))
+      .query(({ input }) => getMessageLibraryImport(input.importRunId)),
+
+    approve: ownerProcedure
+      .input(
+        z.object({
+          importRunId: z.string().uuid(),
+          manifestSha256: z.string().regex(/^[0-9a-f]{64}$/),
+        })
+      )
+      .mutation(({ input }) => approveMessageLibraryImport(input)),
+
+    applyImport: ownerProcedure
+      .input(z.object({ importRunId: z.string().uuid() }))
+      .mutation(({ input }) => applyMessageLibraryImport(input.importRunId)),
+  }),
+
+  messageScripts: router({
+    list: ownerProcedure
+      .input(
+        z.object({
+          query: z.string().trim().max(80).optional(),
+          book: z.enum(MESSAGE_BOOK_CODES).optional(),
+          chapter: z.string().trim().max(120).optional(),
+          section: z.string().trim().max(120).optional(),
+          view: z.enum(["all", "favorites", "recent"]).default("all"),
+          limit: z.number().int().min(1).max(60).default(24),
+          offset: z.number().int().min(0).default(0),
+        })
+      )
+      .query(({ input }) => listMessageScripts(input)),
+
+    get: ownerProcedure
+      .input(z.object({ messageScriptId: z.string().uuid() }))
+      .query(({ input }) => getMessageScript(input.messageScriptId)),
+
+    setFavorite: ownerProcedure
+      .input(
+        z.object({
+          messageScriptId: z.string().uuid(),
+          isFavorite: z.boolean(),
+        })
+      )
+      .mutation(({ input }) => setMessageScriptFavorite(input)),
+
+    markUsed: ownerProcedure
+      .input(z.object({ messageScriptId: z.string().uuid() }))
+      .mutation(({ input }) => markMessageScriptUsed(input)),
+
+    recommend: ownerProcedure
+      .input(
+        z.discriminatedUnion("triggerType", [
+          z.object({ triggerType: z.literal("client"), clientId: z.number() }),
+          z.object({
+            triggerType: z.literal("manual_event"),
+            manualEventType: z.enum(["earthquake", "typhoon", "flood", "other"]),
+          }),
+        ])
+      )
+      .query(async ({ input }) =>
+        recommendMessages(
+          input as never,
+          (await listMessageLibraryRules()).map(rule => ({
+            ruleKey: rule.ruleKey,
+            triggerType: rule.triggerType,
+            conditions: rule.conditions,
+            bookCode: rule.bookCode,
+            chapter: rule.chapter,
+            section: rule.section,
+            priority: rule.priority,
+            reasonTemplate: rule.reasonTemplate,
+            isActive: rule.isActive,
+            reviewedAt: rule.reviewedAt,
+          }))
+        )
+      ),
+  }),
+
+  messageLibraryGuides: router({
+    list: ownerProcedure.query(() => listMessageLibraryGuides()),
+
+    get: ownerProcedure
+      .input(z.object({ guideId: z.string().uuid() }))
+      .query(({ input }) => getMessageLibraryGuide(input.guideId)),
+
+    listRules: ownerProcedure.query(() => listMessageLibraryRules()),
+
+    reviewRule: ownerProcedure
+      .input(z.object({ ruleId: z.string().uuid(), activate: z.boolean() }))
+      .mutation(({ input }) =>
+        reviewMessageLibraryRule(input.ruleId, input.activate)
+      ),
+  }),
 
   policies: router({
     listByClient: protectedProcedure

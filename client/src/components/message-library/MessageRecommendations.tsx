@@ -1,0 +1,3 @@
+import React from "react";
+export function MessageRecommendations({ matches = [], loading = false }: { matches?: Array<{ bookCode: string; reason: string; reasonCode: string }>; loading?: boolean }) { if (loading) return <div>載入建議話術中…</div>; if (!matches.length) return <div>目前沒有符合條件的建議話術</div>; return <section><h2 className="font-semibold">建議話術</h2><div className="space-y-2">{matches.map((match) => <article key={`${match.bookCode}-${match.reasonCode}`} className="rounded border p-3"><span className="text-xs">{match.bookCode}</span><p>{match.reason}</p><button type="button">複製話術</button></article>)}</div></section>; }
+export default MessageRecommendations;

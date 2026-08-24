@@ -79,6 +79,7 @@ const menuSections: MenuSection[] = [
       { icon: Bell, label: "提醒中心", path: "/reminders" },
       { icon: CalendarDays, label: "排程管理", path: "/schedules" },
       { icon: ClipboardList, label: "理賠案件", path: "/claims" },
+      { icon: MessageSquareText, label: "話術庫", path: "/message-library" },
     ],
   },
   {

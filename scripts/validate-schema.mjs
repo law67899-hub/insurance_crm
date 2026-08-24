@@ -66,6 +66,18 @@ const client360OperationalTest = await readFile(
   "supabase/tests/0009_client360_operational_test.sql",
   "utf8"
 );
+const messageLibrary = await readFile(
+  "supabase/migrations/202608220001_message_library.sql",
+  "utf8"
+);
+const messageLibraryRuleReview = await readFile(
+  "supabase/migrations/202608220002_message_library_rule_review.sql",
+  "utf8"
+);
+const messageLibraryTest = await readFile(
+  "supabase/tests/0010_message_library_security_test.sql",
+  "utf8"
+);
 const demo = await readFile("supabase/demo-seed.sql", "utf8");
 
 const failures = [];
@@ -83,6 +95,8 @@ const expectedMigrationOrder = [
   "20260808093712_advisor_security_hardening.sql",
   "20260808094628_advisor_private_rpc_boundaries.sql",
   "202608120001_client360_operational_fields.sql",
+  "202608220001_message_library.sql",
+  "202608220002_message_library_rule_review.sql",
 ];
 
 if (
@@ -358,6 +372,43 @@ for (const requiredPattern of [
 ]) {
   if (!requiredPattern.test(client360Test)) {
     failures.push(`client 360 RLS test missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /create table public\.message_scripts/,
+  /create table public\.message_script_user_state/,
+  /create table public\.message_script_import_runs/,
+  /create table public\.message_library_guides/,
+  /create table public\.message_script_recommendation_rules/,
+  /alter table public\.message_scripts force row level security/,
+  /create or replace function public\.apply_message_script_import\(/,
+  /create or replace function public\.create_message_script_import_preview\(/,
+  /revoke all on function public\.apply_message_script_import/,
+  /message_scripts_write_audit/,
+]) {
+  if (!requiredPattern.test(messageLibrary)) {
+    failures.push(`message library migration missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /create or replace function public\.review_message_script_rule\(/,
+  /revoke all on function public\.review_message_script_rule/,
+]) {
+  if (!requiredPattern.test(messageLibraryRuleReview)) {
+    failures.push(`message library rule review migration missing ${requiredPattern}`);
+  }
+}
+
+for (const requiredPattern of [
+  /set local role authenticated/,
+  /other-workspace/,
+  /MESSAGE LIBRARY SECURITY MATRIX PASSED/,
+  /rollback;/i,
+]) {
+  if (!requiredPattern.test(messageLibraryTest)) {
+    failures.push(`message library security test missing ${requiredPattern}`);
   }
 }
 

@@ -2,25 +2,38 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
+import { lazy, Suspense } from "react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import DashboardLayout from "./components/DashboardLayout";
 import Home from "./pages/Home";
-import ClientsPage from "./pages/ClientsPage";
-import ClientDetailPage from "./pages/ClientDetailPage";
-import PoliciesPage from "./pages/PoliciesPage";
-import SchedulesPage from "./pages/SchedulesPage";
-import RemindersPage from "./pages/RemindersPage";
-import ClaimRecordsPage from "./pages/ClaimRecordsPage";
-import HouseholdsPage from "./pages/HouseholdsPage";
-import OrganizationsPage from "./pages/OrganizationsPage";
-import EnterprisePoliciesPage from "./pages/EnterprisePoliciesPage";
-import ImportReviewPage from "./pages/ImportReviewPage";
-import SettingsPage, { type SettingsSection } from "./pages/SettingsPage";
+import type { SettingsSection } from "./pages/SettingsPage";
+
+// Keep the dashboard shell in the first bundle; load feature-heavy pages only
+// when the user opens them.
+const ClientsPage = lazy(() => import("./pages/ClientsPage"));
+const ClientDetailPage = lazy(() => import("./pages/ClientDetailPage"));
+const PoliciesPage = lazy(() => import("./pages/PoliciesPage"));
+const SchedulesPage = lazy(() => import("./pages/SchedulesPage"));
+const RemindersPage = lazy(() => import("./pages/RemindersPage"));
+const ClaimRecordsPage = lazy(() => import("./pages/ClaimRecordsPage"));
+const HouseholdsPage = lazy(() => import("./pages/HouseholdsPage"));
+const OrganizationsPage = lazy(() => import("./pages/OrganizationsPage"));
+const EnterprisePoliciesPage = lazy(() => import("./pages/EnterprisePoliciesPage"));
+const ImportReviewPage = lazy(() => import("./pages/ImportReviewPage"));
+const MessageLibraryPage = lazy(() => import("./pages/MessageLibraryPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 
 function Router() {
   return (
-    <Switch>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+          載入功能頁面中…
+        </div>
+      }
+    >
+      <Switch>
       <Route path={"/"}>
         {() => (
           <DashboardLayout>
@@ -77,6 +90,13 @@ function Router() {
           </DashboardLayout>
         )}
       </Route>
+      <Route path={"/message-library"}>
+        {() => (
+          <DashboardLayout>
+            <MessageLibraryPage />
+          </DashboardLayout>
+        )}
+      </Route>
       <Route path={"/schedules"}>
         {() => (
           <DashboardLayout>
@@ -115,7 +135,8 @@ function Router() {
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
-    </Switch>
+      </Switch>
+    </Suspense>
   );
 }
 

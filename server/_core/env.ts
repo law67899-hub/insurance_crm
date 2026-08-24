@@ -68,5 +68,12 @@ export const ENV = {
    */
   supabaseAuthJwt: process.env.SUPABASE_AUTH_JWT ?? "",
   supabaseWorkspaceId: process.env.SUPABASE_WORKSPACE_ID ?? "",
+  /**
+   * Server-only path to the verified message-library manifest. The browser
+   * never reads this file; import preview/apply loads it on the server.
+   */
+  messageLibraryManifestPath:
+    process.env.MESSAGE_LIBRARY_MANIFEST_PATH ??
+    "config/message-library/manifest.json",
   crmFieldEncryptionKey: process.env.CRM_FIELD_ENCRYPTION_KEY ?? "",
 };
