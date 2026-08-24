@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $preflightPath = Join-Path $projectRoot "scripts\check-staging-supabase.ps1"
+$cliHelperPath = Join-Path $projectRoot "scripts\Invoke-SupabaseCli.ps1"
 $evidencePath = Join-Path $projectRoot "docs\STAGING_SECURITY_EVIDENCE_20260804.md"
 $script:RemoteExecutionStarted = $false
 $testCases = @(
@@ -79,29 +80,6 @@ function Get-StagingPreflight {
     }
 }
 
-function Invoke-SupabaseCli {
-    param([string[]]$Arguments)
-
-    $npxCommand = Get-Command "npx.cmd" -ErrorAction SilentlyContinue
-    if (-not $npxCommand) {
-        Stop-StagingSecurity "npx.cmd is required to run the official Supabase CLI."
-    }
-
-    $nativeErrorAction = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $output = & $npxCommand.Source @Arguments 2>&1
-        $exitCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $nativeErrorAction
-    }
-
-    return [pscustomobject]@{
-        ExitCode = $exitCode
-        Output = @($output)
-    }
-}
-
 function Get-RedactedOutput {
     param([object[]]$Output)
 
@@ -155,12 +133,18 @@ if ($preflight.environment -ne "staging" -or $preflight.provider -ne "supabase")
     Stop-StagingSecurity "Staging preflight did not confirm the staging Supabase provider."
 }
 
+if (-not (Test-Path -LiteralPath $cliHelperPath)) {
+    Stop-StagingSecurity "Required Supabase CLI helper is missing."
+}
+
+. $cliHelperPath
+
 $script:ProjectRef = [string]$preflight.projectRef
 
-$migrationCommand = "npx.cmd --yes supabase@latest db push --linked --dry-run"
+$migrationCommand = "npx.cmd --yes supabase@2.115.0 --dns-resolver https db push --linked --dry-run"
 $testCommands = @(
     foreach ($testCase in $testCases) {
-        "npx.cmd --yes supabase@latest db query --linked --file supabase/tests/$($testCase.File)"
+        "npx.cmd --yes supabase@2.115.0 --dns-resolver https db query --linked --file supabase/tests/$($testCase.File)"
     }
 )
 
@@ -183,8 +167,8 @@ $script:RemoteExecutionStarted = $true
 Push-Location $projectRoot
 try {
     $migrationResult = Invoke-SupabaseCli -Arguments @(
-        "--yes", "supabase@latest", "db", "push", "--linked", "--dry-run"
-    )
+        "db", "push", "--linked", "--dry-run"
+    ) -ProjectRoot $projectRoot -ProjectRef $script:ProjectRef
     $migrationOutput = Get-RedactedOutput -Output $migrationResult.Output
     if ($migrationResult.ExitCode -ne 0 -or ($migrationOutput -join "`n") -notmatch "Remote database is up to date") {
         Stop-StagingSecurity "Migration readback did not confirm that the linked staging database is up to date."
@@ -204,8 +188,8 @@ try {
 
         Write-Output "Running staging security matrix: $($testCase.File)"
         $result = Invoke-SupabaseCli -Arguments @(
-            "--yes", "supabase@latest", "db", "query", "--linked", "--file", $testPath
-        )
+            "db", "query", "--linked", "--file", $testPath
+        ) -ProjectRoot $projectRoot -ProjectRef $script:ProjectRef
         $redacted = Get-RedactedOutput -Output $result.Output
         $joined = $redacted -join "`n"
         if ($result.ExitCode -ne 0) {

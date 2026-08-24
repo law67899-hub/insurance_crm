@@ -19,5 +19,14 @@ if ($scriptText -notmatch "New-SyntheticHousehold") {
 if ($scriptText -notmatch "households\.list") {
     throw "STAGING ADAPTER SMOKE TEST FAILED: authenticated household tree route check is missing."
 }
+if ($scriptText -notmatch "X-CRM-Workspace-Id") {
+    throw "STAGING ADAPTER SMOKE TEST FAILED: authenticated website requests must select the synthetic workspace explicitly."
+}
+if ($scriptText -notmatch "function Get-AvailablePort") {
+    throw "STAGING ADAPTER SMOKE TEST FAILED: website smoke must choose an available local port."
+}
+if ($scriptText -match '\$port\s*=\s*3210') {
+    throw "STAGING ADAPTER SMOKE TEST FAILED: website smoke must not rely on the unavailable fixed port 3210."
+}
 
 Write-Output "STAGING ADAPTER AUTH BOUNDARY TESTS PASSED"

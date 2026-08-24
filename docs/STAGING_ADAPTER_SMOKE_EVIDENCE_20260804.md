@@ -3,8 +3,8 @@
 - Status: PASSED
 - Environment: staging
 - Project reference: bzzvawjszhcqtpfvqzxd
-- Generated at (UTC): 2026-08-11T12:26:07.2787255Z
-- Data mode: pre-authenticated staging test JWT, synthetic workspace, and synthetic client only
+- Generated at (UTC): 2026-08-24T21:06:12.9974513Z
+- Data mode: pre-authenticated staging test JWT, synthetic workspace, clients, and household only
 - No anonymous signup, email address, password, or other PII is used
 - Notion: read-only; no Notion operation is invoked
 - Real customer data: not used
@@ -13,8 +13,10 @@
 
 - Pre-authenticated Supabase Auth JWT used without exposing it in output
 - Formal Supabase adapter listClients/getClient/getClient360: PASS
+- Formal Supabase household list/get tree: PASS
 - Website root HTTP 200: PASS
 - Public system.health and auth.me routes: PASS
+- Authenticated households.list returned the synthetic household: PASS
 - Unauthenticated clients.list rejected with 401/403: PASS
 
 The synthetic staging rows are retained for repeatable staging verification; they contain no real customer data.

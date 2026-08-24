@@ -61,6 +61,16 @@ const requestAuthorization = (req: Request) => {
   return typeof header === "string" ? header : undefined;
 };
 
+const requestWorkspaceSelection = (req: Request) => {
+  const header =
+    typeof req.get === "function"
+      ? (req.get("x-crm-workspace-id") ?? req.headers["x-crm-workspace-id"])
+      : req.headers["x-crm-workspace-id"];
+  return typeof header === "string" && header.trim()
+    ? header.trim()
+    : undefined;
+};
+
 const responseJson = async <T>(response: Response): Promise<T> => {
   try {
     return (await response.json()) as T;
@@ -187,7 +197,19 @@ export async function resolveConfiguredSession(
   const membershipUrl = new URL(`${baseUrl}/rest/v1/workspace_members`);
   membershipUrl.searchParams.set("user_id", `eq.${userId}`);
   membershipUrl.searchParams.set("select", "workspace_id,role");
-  membershipUrl.searchParams.set("limit", "2");
+  const requestedWorkspaceId = requestWorkspaceSelection(req);
+  if (requestedWorkspaceId) {
+    // A selected workspace is still verified by querying membership with the
+    // caller's JWT.  The header can select only a workspace this user belongs
+    // to; it cannot grant access to another workspace.
+    membershipUrl.searchParams.set(
+      "workspace_id",
+      `eq.${requestedWorkspaceId}`
+    );
+    membershipUrl.searchParams.set("limit", "1");
+  } else {
+    membershipUrl.searchParams.set("limit", "2");
+  }
   const memberships = await upstreamResponse<
     Array<{ workspace_id?: unknown; role?: unknown }>
   >(fetcher, membershipUrl, headers);

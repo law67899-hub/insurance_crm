@@ -6,8 +6,16 @@ import {
   type CrmSessionResolverOptions,
 } from "./crmSession";
 
-const requestWithAuthorization = (authorization?: string) =>
-  ({ headers: authorization ? { authorization } : {} }) as Request;
+const requestWithAuthorization = (
+  authorization?: string,
+  extraHeaders: Record<string, string> = {}
+) =>
+  ({
+    headers: {
+      ...(authorization ? { authorization } : {}),
+      ...extraHeaders,
+    },
+  }) as Request;
 
 const supabaseOptions = (
   fetcher: NonNullable<CrmSessionResolverOptions["fetcher"]>
@@ -108,6 +116,40 @@ describe("CRM session", () => {
         supabaseOptions(multipleMembershipFetcher)
       )
     ).rejects.toThrow("CRM_WORKSPACE_SELECTION_REQUIRED");
+  });
+
+  it("resolves a requested workspace only after confirming membership", async () => {
+    const calls: string[] = [];
+    const fetcher: NonNullable<CrmSessionResolverOptions["fetcher"]> = async (
+      input
+    ) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith("/auth/v1/user")) {
+        return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify([{ workspace_id: "workspace-2", role: "advisor" }]),
+        { status: 200 }
+      );
+    };
+
+    await expect(
+      resolveConfiguredSession(
+        requestWithAuthorization("Bearer request.jwt", {
+          "x-crm-workspace-id": "workspace-2",
+        }),
+        supabaseOptions(fetcher)
+      )
+    ).resolves.toEqual({
+      userId: "user-1",
+      workspaceId: "workspace-2",
+      role: "advisor",
+      accessToken: "request.jwt",
+    });
+
+    expect(calls[1]).toContain("workspace_id=eq.workspace-2");
+    expect(calls[1]).toContain("limit=1");
   });
 
   it("never falls back to a static Supabase auth JWT", async () => {

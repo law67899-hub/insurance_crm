@@ -208,6 +208,36 @@ function Invoke-AdapterSmoke {
     }
 }
 
+function Get-AvailablePort {
+    param(
+        [int]$StartPort = 3300,
+        [int]$Attempts = 40
+    )
+
+    for ($offset = 0; $offset -lt $Attempts; $offset++) {
+        $candidate = $StartPort + $offset
+        $listener = $null
+        try {
+            $listener = [System.Net.Sockets.TcpListener]::new(
+                [System.Net.IPAddress]::Loopback,
+                $candidate
+            )
+            $listener.Start()
+            return $candidate
+        } catch {
+            continue
+        } finally {
+            if ($null -ne $listener) {
+                $listener.Stop()
+            }
+        }
+    }
+
+    throw [InvalidOperationException]::new(
+        "No available local port found starting from $StartPort."
+    )
+}
+
 function Invoke-WebsiteSmoke {
     param(
         [string]$Jwt,
@@ -215,7 +245,7 @@ function Invoke-WebsiteSmoke {
         [string]$HouseholdId
     )
 
-    $port = 3210
+    $port = Get-AvailablePort -StartPort 3300
     $baseUrl = "http://127.0.0.1:$port"
     $logPath = Join-Path $projectRoot "tmp\staging-smoke-server.log"
     $errorPath = Join-Path $projectRoot "tmp\staging-smoke-server.err.log"
@@ -297,7 +327,10 @@ function Invoke-WebsiteSmoke {
         $householdsResponse = Invoke-WebRequest `
             -UseBasicParsing `
             -Uri $householdsUrl `
-            -Headers @{ Authorization = "Bearer $Jwt" } `
+            -Headers @{
+                Authorization = "Bearer $Jwt"
+                "X-CRM-Workspace-Id" = $WorkspaceId
+            } `
             -TimeoutSec 5
         if ($householdsResponse.StatusCode -ne 200 -or
             $householdsResponse.Content -notmatch [regex]::Escape($HouseholdId)) {
