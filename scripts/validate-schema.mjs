@@ -67,11 +67,11 @@ const client360OperationalTest = await readFile(
   "utf8"
 );
 const messageLibrary = await readFile(
-  "supabase/migrations/202608220001_message_library.sql",
+  "supabase/migrations/20260825010856_message_library.sql",
   "utf8"
 );
 const messageLibraryRuleReview = await readFile(
-  "supabase/migrations/202608220002_message_library_rule_review.sql",
+  "supabase/migrations/20260825010905_message_library_rule_review.sql",
   "utf8"
 );
 const messageLibraryTest = await readFile(
@@ -95,8 +95,8 @@ const expectedMigrationOrder = [
   "20260808093712_advisor_security_hardening.sql",
   "20260808094628_advisor_private_rpc_boundaries.sql",
   "202608120001_client360_operational_fields.sql",
-  "202608220001_message_library.sql",
-  "202608220002_message_library_rule_review.sql",
+  "20260825010856_message_library.sql",
+  "20260825010905_message_library_rule_review.sql",
 ];
 
 if (

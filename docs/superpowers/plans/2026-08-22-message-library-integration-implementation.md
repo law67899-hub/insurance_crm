@@ -32,8 +32,8 @@
 
 ### Database and security
 
-- `supabase/migrations/202608220001_message_library.sql`: tables, indexes, RLS, immutable workspace triggers, audit triggers, preview/approve/apply RPCs, favorite/use RPCs, and grants.
-- `supabase/migrations/202608220002_message_library_rule_review.sql`: owner-only review/activation RPC added after the base import boundary is committed.
+- `supabase/migrations/20260825010856_message_library.sql`: tables, indexes, RLS, immutable workspace triggers, audit triggers, preview/approve/apply RPCs, favorite/use RPCs, and grants.
+- `supabase/migrations/20260825010905_message_library_rule_review.sql`: owner-only review/activation RPC added after the base import boundary is committed.
 - `supabase/tests/0010_message_library_security_test.sql`: owner/non-owner/cross-workspace/anonymous matrix, import hash gate, rollback, idempotency, and redacted audit assertions.
 - `scripts/validate-schema.mjs`: static migration assertions for all new tables, policies, RPC privilege boundaries, and indexes.
 - `scripts/Run-LocalSecurityTests.ps1`: adds test 0009 to the local runtime matrix.
@@ -95,7 +95,7 @@
 ### Task 1: Add message-library schema, owner-only RLS, and atomic RPC boundaries
 
 **Files:**
-- Create: `supabase/migrations/202608220001_message_library.sql`
+- Create: `supabase/migrations/20260825010856_message_library.sql`
 - Test: `supabase/tests/0010_message_library_security_test.sql`
 
 **Interfaces:**
@@ -144,7 +144,7 @@ Expected: FAIL because `public.message_scripts` and the new RPCs do not exist.
 
 - [ ] **Step 3: Create the five tables, constraints, and indexes**
 
-Implement `supabase/migrations/202608220001_message_library.sql` with these exact core shapes:
+Implement `supabase/migrations/20260825010856_message_library.sql` with these exact core shapes:
 
 ```sql
 begin;
@@ -578,7 +578,7 @@ Expected: PASS with `MESSAGE LIBRARY SECURITY MATRIX PASSED` and all earlier mat
 - [ ] **Step 8: Commit the database boundary**
 
 ```powershell
-git add supabase/migrations/202608220001_message_library.sql supabase/tests/0010_message_library_security_test.sql
+git add supabase/migrations/20260825010856_message_library.sql supabase/tests/0010_message_library_security_test.sql
 git commit -m "feat: add owner-only message library schema"
 ```
 
@@ -1598,7 +1598,7 @@ git commit -m "feat: add reminder and schedule message suggestions"
 ### Task 13: Expose the complete A10 guide and review-gated recommendation rules
 
 **Files:**
-- Create: `supabase/migrations/202608220002_message_library_rule_review.sql`
+- Create: `supabase/migrations/20260825010905_message_library_rule_review.sql`
 - Create: `client/src/components/message-library/MessageGuidePanel.tsx`
 - Create: `client/src/components/message-library/MessageGuidePanel.test.tsx`
 - Create: `client/src/components/message-library/RecommendationRuleReview.tsx`
@@ -1726,7 +1726,7 @@ Expected: PASS; A10 guide is complete and inactive rules never affect recommenda
 - [ ] **Step 7: Commit A10 guide and rule review**
 
 ```powershell
-git add supabase/migrations/202608220002_message_library_rule_review.sql supabase/tests/0010_message_library_security_test.sql scripts/validate-schema.mjs client/src/components/message-library/MessageGuidePanel.tsx client/src/components/message-library/MessageGuidePanel.test.tsx client/src/components/message-library/RecommendationRuleReview.tsx client/src/components/message-library/RecommendationRuleReview.test.tsx server/_core/messageLibraryRest.ts server/_core/messageLibraryRest.test.ts server/messageLibraryRecommendation.ts server/messageLibraryRecommendation.test.ts server/messageLibrary.ts server/routers.ts client/src/pages/MessageLibraryPage.tsx client/src/pages/ImportReviewPage.tsx
+git add supabase/migrations/20260825010905_message_library_rule_review.sql supabase/tests/0010_message_library_security_test.sql scripts/validate-schema.mjs client/src/components/message-library/MessageGuidePanel.tsx client/src/components/message-library/MessageGuidePanel.test.tsx client/src/components/message-library/RecommendationRuleReview.tsx client/src/components/message-library/RecommendationRuleReview.test.tsx server/_core/messageLibraryRest.ts server/_core/messageLibraryRest.test.ts server/messageLibraryRecommendation.ts server/messageLibraryRecommendation.test.ts server/messageLibrary.ts server/routers.ts client/src/pages/MessageLibraryPage.tsx client/src/pages/ImportReviewPage.tsx
 git commit -m "feat: add A10 guide and reviewed recommendation rules"
 ```
 
