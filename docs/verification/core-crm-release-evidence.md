@@ -22,7 +22,7 @@
 
 | 項目 | 狀態 | 原因 |
 | --- | --- | --- |
-| Supabase 四個 SECURITY DEFINER Advisor 警示 | `review_required` | 目前是刻意的 owner-only 原子匯入 RPC；不能未經架構審查直接撤銷 authenticated EXECUTE |
+| Supabase 四個 SECURITY DEFINER Advisor 警示 | `accepted_staging_exception` | 使用者已批准 staging 保留 owner-only 原子匯入 RPC；正式環境仍需風險登錄與安全審查 |
 | Leaked Password Protection | `not_configured` | 需由管理者在 Supabase Dashboard 的 Auth 安全設定開啟 |
 | 登入後網站／message-library smoke | `not_run` | 需要新鮮 staging JWT；過期 token 不得重複使用 |
 | Bundle budget 與 Playwright E2E | `not_run` | 目前分支尚未建立對應 runner，不能把一般 build 當作 E2E 證明 |

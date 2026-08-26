@@ -29,12 +29,14 @@ Supabase Advisor 回報 5 個 SECURITY 警示：
 - 匯入 receipt 不提供直接的 authenticated INSERT／UPDATE／DELETE
 - `0003`–`0010` 全部安全測試通過
 
-因此本次**不直接撤銷 authenticated 的 EXECUTE，也不把函式改成 invoker**。那會破壞目前已驗證的匯入 API 契約，必須先設計替代的伺服器端私有通道並新增回歸測試。
+使用者已批准**方案 A：staging 保留目前的 owner-only RPC 設計**。因此不撤銷 `authenticated` 的 EXECUTE，也不把函式改成 invoker；那會破壞目前已驗證的匯入 API 契約。
 
-這不是把警示隱藏，而是將它列為「有明確 owner 驗證的刻意例外」。正式環境前仍需由安全審查決定下列其中一項：
+這不是把警示隱藏，而是將它列為「有明確 owner 驗證、已批准的 staging 刻意例外」。正式環境仍需重新檢視是否要設計替代的伺服器端私有通道並新增回歸測試：
 
-- 保留此設計，完成安全審查並將例外納入正式風險登錄；或
+- 保留此設計，完成正式安全審查並將例外納入正式風險登錄；或
 - 改為未暴露於 PostgREST 的私有 schema／伺服器端通道，再重新跑完整安全矩陣。
+
+批准範圍：staging synthetic message-library import；不延伸為正式部署或真實資料匯入授權。
 
 官方說明：[Supabase database linter（0029）](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable)。
 
